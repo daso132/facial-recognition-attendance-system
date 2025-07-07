@@ -1,0 +1,38 @@
+{% extends 'base.html' %}
+
+{% block head %} 
+
+{% endblock %}
+
+
+
+{% block body %} 
+    <h1>{{teacher.name}}'s student management page</h1>
+
+    
+<div class="flex-container">
+    {% for i in range(len) %}
+    <div> 
+        <p style="font-size: larger">{{class_name[i]}}</p>
+        <table>
+            <tr>
+                <th>No</th>
+                <th>Time</th>
+                <th>Student Id</th>
+                <th>Name</th>
+            </tr>
+            {% for h in history_list[i]%}
+            <tr>
+                <td>{{h.id}}</td>
+                <td>{{h.date_create}}</td>
+                <td>{{h.studentdata}}</td>
+                <td>{{h.studentData.name}}</td>
+            </tr>
+            {% endfor %}
+        </table>
+    </div>
+    {% endfor %}
+</div>
+
+
+{% endblock %}

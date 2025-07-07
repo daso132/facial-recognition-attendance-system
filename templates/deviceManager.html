@@ -1,0 +1,39 @@
+{% extends 'base.html' %}
+
+{% block head %} 
+
+{% endblock %}
+
+
+
+{% block body %} 
+<h1> DANH SÁCH SINH VIÊN TỒN TẠI </h1>
+<div class = "content"> 
+    <table>
+        <tr>
+            <th>Id</th>
+            <th>Course</th>
+            <th>Option</th>
+        </tr>
+        {% for device in devices %}
+            <tr>
+                <td>{{ device.id }}</td>
+                <td>{{ device.classId }}</td>  
+                <td>
+                    <a href = "/deleteThing/device/{{device.id}}">
+                        <button class="button-24" role="button">Delete</button>
+                    </a>
+                    <a href = "/updateThing/device/{{device.id}}">
+                        <button class="button-24" role="button">Edit</button>
+                    </a>
+                </td>
+            </tr>
+        {% endfor %}
+    </table>
+    <br>
+</div>
+<br>
+<a href = '/addDevice'>
+    <button class="button-55" role="button">Add Device</button>
+</a>
+{% endblock %}

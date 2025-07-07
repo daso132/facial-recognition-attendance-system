@@ -51,11 +51,16 @@ class create_student_Data_form(FlaskForm):
         exitting_MSSV = StudentData.query.filter_by(MSSV = MSSV.data).first()
         if exitting_MSSV:
             raise ValidationError("Student code already exists")
+        
+class add_device_form(FlaskForm):
+    id = StringField(validators = [input_required(), length(min=8, max=16)], render_kw={"placeholder":"Device ID"})
+    classId = StringField(validators = [length(min=1, max=16)], render_kw={"placeholder":"Class ID"})
+    submit = SubmitField("create")
 
 
 class create_class_form(FlaskForm):
-    id = StringField(validators = [input_required(), length(min=1, max=16)], render_kw={"placeholder":"Subject id"})
-    name = StringField(validators = [input_required(), length(min=1, max=128)], render_kw={"placeholder":"Subject name"})
+    id = StringField(validators = [input_required(), length(min=1, max=16)], render_kw={"placeholder":"Course id"})
+    name = StringField(validators = [input_required(), length(min=1, max=128)], render_kw={"placeholder":"Course name"})
     teacher = StringField(validators = [input_required(), length(min=10, max=16)], render_kw={"placeholder":"Teacher ID"})
     submit = SubmitField("create")
     def validate_name(self, id):
@@ -78,7 +83,7 @@ class add_student_form(FlaskForm):
     submit = SubmitField("Add")
 
 class add_class_form(FlaskForm):
-    id = StringField(validators = [input_required(), length(min=1, max=16)], render_kw={"placeholder":"Subject id"})
+    id = StringField(validators = [input_required(), length(min=1, max=16)], render_kw={"placeholder":"Course id"})
     submit = SubmitField("Add")
 
 class test_form(FlaskForm):
@@ -94,7 +99,7 @@ class login_form(FlaskForm):
 
             
 class sessionHandleSimple():
-    accname = ""
+    accName = ""
     def logout(self):
         self.accName = ""
     def isLogOn(self):
@@ -130,13 +135,21 @@ class AccoutManager(db.Model):
         return f'<Accout: {self.name}>'
     
 
+class DeviceManager(db.Model):
+    __tablename__ = "deviceManager"
+    id = db.Column(db.String(16), nullable = False, primary_key = True, unique = True)
+    classId = db.Column(db.String(16), db.ForeignKey("classData.id"), nullable = True)
+    def __repr__(self):
+        return f'<Accout: {self.id}>'
+
 class RollcallHistory(db.Model):
     __tablename__ = "rollcallhistory"
     id = db.Column(db.Integer, primary_key = True, nullable = False, unique = True)
     date_create = db.Column(db.DateTime, default = datetime.now(tz=None))
     studentdata = db.Column(db.String(10), db.ForeignKey("studentData.MSSV"), nullable = True)
+    classId = db.Column(db.String(16), db.ForeignKey("classData.id"),  nullable = True)
     def __repr__(self):
-        return f'<Accout: {self.name}>'
+        return f'<Accout: {self.id}>'
 
 class Teacher(db.Model):
     __tablename__ = "teacher"
@@ -144,18 +157,20 @@ class Teacher(db.Model):
     name = db.Column(db.String(128), nullable = False)
     className = db.relationship('ClassData', backref = 'teacher')
     def __repr__(self):
-        return f'<Teacher: {self.name}>'
+        return f'<Teacher: {self.id}>'
 
 
 
 class ClassData(db.Model):
     __tablename__ = "classData"
     id = db.Column(db.String(16), primary_key = True, nullable = False, unique = True)
-    name = db.Column(db.String(128), primary_key = True, nullable = False, unique = True)
+    name = db.Column(db.String(128), nullable = False, unique = True)
     student = db.relationship('StudentData', secondary = Student_Subject, backref = 'ClassData')
     teacherId = db.Column(db.String(16), db.ForeignKey("teacher.id"), nullable = True)
+    deviceList = db.relationship('DeviceManager', backref = 'classdata')
+    history = db.relationship('RollcallHistory', backref = 'classData')
     def __repr__(self):
-        return f'<Class: {self.name}>'
+        return f'<Class: {self.id}>'
 
 
 
@@ -166,7 +181,7 @@ class StudentData(db.Model):
     RFID = db.relationship('RFID', backref = 'studentData')
     rollcallHistory = db.relationship('RollcallHistory', backref = 'studentData')
     def __repr__(self):
-        return f'<Student: {self.name}>'
+        return f'<Student: {self.MSSV}>'
 
 
 class RFID(db.Model):
@@ -175,7 +190,7 @@ class RFID(db.Model):
     fingerId = db.relationship('FingerPrintData1', backref = 'rfid')
     student_data = db.Column(db.String(10),db.ForeignKey("studentData.MSSV"), nullable = True)
     def __repr__(self):
-        return f'<Accout: {self.name}>'
+        return f'<Accout: {self.id}>'
 
 
 class FingerPrintData1(db.Model):
@@ -184,7 +199,7 @@ class FingerPrintData1(db.Model):
     FingerPrintTemplate = db.Column(db.String(1024), nullable = True)
     RFID = db.Column(db.String(16), db.ForeignKey("rfid.id"), nullable = True)
     def __repr__(self):
-        return f'<Accout: {self.name}>'
+        return f'<Accout: {self.fingerId}>'
     
     
 with app.app_context():
@@ -281,11 +296,14 @@ def check_next_finger_id():
 def rollCall():
     try:        
         file_name = request.args.get('RFID')
+        device = request.args.get('deviceId')
         print(file_name)
+        print(device)
         studentRollCall = StudentData.query.filter(StudentData.RFID.any(id = file_name)).first()
         print("query pass")
         if(studentRollCall):
-            history = RollcallHistory(studentData = studentRollCall)
+            classId = ClassData.query.filter(ClassData.deviceList.any(id = device)).first()
+            history = RollcallHistory(studentData = studentRollCall, classData = classId)
             print("create pass")
             db.session.add(history)
             db.session.commit()
@@ -301,6 +319,14 @@ def rollCall():
 
 
 #xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+@app.route('/clearHistory')
+def clearHistory():
+    history = RollcallHistory.query.order_by(RollcallHistory.id).all()
+    for h in history:
+        db.session.delete(h)
+    db.session.commit()
+    return redirect('/historyPage')
+
 @app.route('/testPage', methods = ['POST','GET'])
 def testPage():
     form = test_form()
@@ -411,10 +437,46 @@ def fingerPrintPage1():
         FingerPrints = FingerPrintData1.query.order_by(FingerPrintData1.fingerId).all()
         return render_template('fingerPrint1.html', FingerPrints = FingerPrints, SH = SH)
 
+
+
+
+@app.route('/RollCallHistoryOfTeacher/<string:id>', methods = ['POST','GET'])
+def RollCallHistoryOfTeacher(id):
+        class_list = ClassData.query.filter_by(teacherId = id).all()
+        teacher = Teacher.query.filter_by(id = id).first()
+        class_name = []
+        history_list = []
+        for c in class_list:
+            class_name.append(c.name)
+            history  = RollcallHistory.query.filter_by(classId = c.id).all()
+            history_list.append(history)
+        
+        return render_template('StudentManagerForTeacher.html',teacher = teacher ,len = len(class_name), class_name = class_name, history_list= history_list, SH = SH)
+
+
+
+
 @app.route('/RFIDPage', methods = ['POST','GET'])
 def RFIDPage():
-        RFIDs = RFID.query.order_by(RFID.id).all()
-        return render_template('RFIDPage.html', RFIDs = RFIDs, SH = SH)
+    RFIDs = RFID.query.order_by(RFID.id).all()
+    return render_template('RFIDPage.html', RFIDs = RFIDs, SH = SH)
+
+
+@app.route('/deviceManager', methods = ['POST','GET'])
+def deviceManager():
+    devices = DeviceManager.query.order_by(DeviceManager.id).all()
+    return render_template('deviceManager.html', devices=devices, SH = SH)
+
+
+@app.route('/addDevice', methods = ['POST','GET'])
+def addDevice():
+    form = add_device_form()
+    if form.validate_on_submit():
+        device = DeviceManager(id = form.id.data, classId = form.classId.data)
+        db.session.add(device)
+        db.session.commit()
+        return redirect('/addDevice')
+    return render_template('CreateNewDevice.html',form = form, SH = SH)
 
 @app.route('/CreateNewStudent', methods = ['POST','GET'])
 def CreateNewStudent():
@@ -481,6 +543,11 @@ def deleteThing(id,what):
             db.session.delete(teacher_to_delete)
             db.session.commit()
             return redirect('/TeacherPage')
+        elif what == "device":
+            device_to_delete = DeviceManager.query.get_or_404(id)
+            db.session.delete(device_to_delete)
+            db.session.commit()
+            return redirect('/deviceManager')
         
 @app.route('/addThing/<string:what>/<string:id>', methods = ['POST','GET'])
 def addThing(id,what):
@@ -542,6 +609,20 @@ def updatething(id,what):
                     return 'something stopping us to do this action'
             else:
                 return render_template('updateTeacher.html', teacher_to_update = teacher_to_update, form = form, SH = SH)
+            
+        if what == "device":
+            device_to_update = DeviceManager.query.get_or_404(id)
+            form = add_device_form()
+            if request.method == 'POST':
+                device_to_update.id = form.id.data
+                device_to_update.classId = form.classId.data
+                try:
+                    db.session.commit()
+                    return redirect('/deviceManager')
+                except:
+                    return 'something stopping us to do this action'
+            else:
+                return render_template('updateDevice.html', device_to_update = device_to_update, form = form, SH = SH)
 
 @app.route('/', methods = ['POST','GET'])
 def index():
@@ -556,5 +637,5 @@ def logout():
 #-------------------------------------------MAIN RUN -------------------------------------------
 
 if __name__ == "__main__":
-    app.run(debug = True)#, host = '172.20.10.9', port  = 5000) 
+    app.run(debug = True, host = '0.0.0.0', port  = 5000) 
 # host = '0.0.0.0', port = '5000'

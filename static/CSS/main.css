@@ -113,6 +113,22 @@
   margin-bottom: 20px;
 }
 
+.forFree{
+  font-size:larger;
+
+}
+
+.flex-container {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  width: 600px;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+
 
 
 body {

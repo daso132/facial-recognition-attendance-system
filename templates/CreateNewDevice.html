@@ -1,0 +1,24 @@
+{% extends 'base.html' %}
+
+{% block body %} 
+
+<h1>STUDENT CREATER PAGE</h1>
+<form method="POST" action="">
+    {{form.hidden_tag()}}
+    {{form.id}}
+    {{form.classId}}
+    {{form.submit}}
+</form>
+<ul class="error">
+{% if form.id.errors %}
+    {% for error in form.id.errors %}
+        <li>{{ error }}</li>
+    {% endfor %}
+{% endif %}
+{% if form.classId.errors %}
+    {% for error in form.classId.errors %}
+        <li>{{ error }}</li>
+    {% endfor %}
+{% endif %}
+</ul>
+{% endblock %}

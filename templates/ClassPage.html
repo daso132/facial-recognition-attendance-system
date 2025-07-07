@@ -7,13 +7,14 @@
 
 
 {% block body %} 
-<h1>list of subjects</h1>
+<h1>list of Course</h1>
 <div class = "content"> 
     <table>
         <tr>
-            <th>Subject id</th>
-            <th>Subject name</th>
+            <th>Course id</th>
+            <th>Course name</th>
             <th>Teacher</th>
+            <th>device</th>
             <th>student list</th>
             {% if SH.isLogOn() %}
             <th>Option</th>
@@ -24,6 +25,16 @@
                 <td>{{ Class.id }}</td>  
                 <td>{{ Class.name }}</td>  
                 <td>{{ Class.teacherId }}</td> 
+                {% if Class.deviceList %}
+                     <td>
+                       {% for d in Class.deviceList %}
+                       {{ d.id }}
+                       <br>
+                       {% endfor %}
+                    </td> 
+                {% else %}
+                    <td>no attendance device</td>
+                {% endif %}
                 {% if Class.student %}
                      <td>
                        {% for s in Class.student %}
