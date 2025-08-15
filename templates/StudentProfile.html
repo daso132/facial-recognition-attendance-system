@@ -1,49 +1,230 @@
 {% extends 'base.html' %}
-
 {% block head %} 
-
+<style>
+    /* CSS cho trang profile */
+    .hero-section {
+        background: linear-gradient(135deg, #2c3e50, #3498db);
+        color: white;
+        padding: 60px 20px;
+        text-align: center;
+        border-radius: 10px;
+        margin: 30px auto;
+        max-width: 1200px;
+        box-shadow: 0 10px 30px rgba(0, 0, 0, 0.1);
+    }
+    
+    .hero-title {
+        font-size: 2.5rem;
+        margin-bottom: 20px;
+        font-weight: 700;
+    }
+    
+    .hero-subtitle {
+        font-size: 1.2rem;
+        max-width: 700px;
+        margin: 0 auto;
+        opacity: 0.9;
+    }
+    
+    .profile-container {
+        background: white;
+        border-radius: 10px;
+        padding: 40px;
+        box-shadow: 0 5px 15px rgba(0, 0, 0, 0.05);
+        margin: 30px auto;
+        max-width: 800px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+    }
+    
+    .profile-image {
+        width: 150px;
+        height: 150px;
+        border-radius: 50%;
+        object-fit: cover;
+        border: 5px solid #f8f9fa;
+        box-shadow: 0 5px 15px rgba(0, 0, 0, 0.1);
+        margin-bottom: 30px;
+    }
+    
+    .profile-info {
+        width: 100%;
+        max-width: 500px;
+    }
+    
+    .info-item {
+        display: flex;
+        align-items: center;
+        padding: 15px;
+        border-bottom: 1px solid #e1e8ed;
+        transition: all 0.3s ease;
+    }
+    
+    .info-item:last-child {
+        border-bottom: none;
+    }
+    
+    .info-item:hover {
+        background-color: #f8f9fa;
+        border-radius: 5px;
+    }
+    
+    .info-icon {
+        width: 40px;
+        height: 40px;
+        background-color: #3498db;
+        color: white;
+        border-radius: 50%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        margin-right: 20px;
+        flex-shrink: 0;
+    }
+    
+    .info-content {
+        flex-grow: 1;
+    }
+    
+    .info-label {
+        font-size: 0.9rem;
+        color: #7f8c8d;
+        margin-bottom: 5px;
+    }
+    
+    .info-value {
+        font-size: 1.1rem;
+        font-weight: 600;
+        color: #2c3e50;
+    }
+    
+    .quick-links {
+        display: flex;
+        justify-content: center;
+        flex-wrap: wrap;
+        gap: 15px;
+        margin: 30px 0;
+    }
+    
+    .quick-link {
+        display: flex;
+        align-items: center;
+        background-color: white;
+        border: 1px solid #e1e8ed;
+        border-radius: 50px;
+        padding: 10px 20px;
+        text-decoration: none;
+        color: #2c3e50;
+        transition: all 0.3s ease;
+        box-shadow: 0 2px 5px rgba(0, 0, 0, 0.05);
+    }
+    
+    .quick-link:hover {
+        background-color: #f8f9fa;
+        border-color: #3498db;
+        color: #3498db;
+        transform: translateY(-3px);
+        box-shadow: 0 5px 15px rgba(0, 0, 0, 0.1);
+    }
+    
+    .quick-link i {
+        margin-right: 8px;
+    }
+    
+    @media (max-width: 768px) {
+        .hero-title {
+            font-size: 2rem;
+        }
+        
+        .hero-subtitle {
+            font-size: 1rem;
+        }
+        
+        .profile-container {
+            padding: 20px;
+        }
+        
+        .info-item {
+            flex-direction: column;
+            align-items: flex-start;
+            text-align: center;
+        }
+        
+        .info-icon {
+            margin-right: 0;
+            margin-bottom: 10px;
+        }
+    }
+</style>
 {% endblock %}
 
-
-
 {% block body %} 
-<h1> WELCOME 
-    {% if acc.teacher  %}
-       {{acc.student[0].name}} 
-    {% else %}
-        {{acc.name}}
-    {% endif %}
-    !!!
-</h1>
-<div class = "c1">
-    <img src="/static/9706583.png" alt="app icon" width="150" height="150">
-    <div>
-        <p>tên sinh viên: {{student.name}}</p>
+<!-- Hero Section -->
+<section class="hero-section">
+    <h1 class="hero-title">Thông Tin Cá Nhân</h1>
+    <p class="hero-subtitle">Xem và quản lý thông tin cá nhân của bạn</p>
+    
+    <div class="quick-links">
+        <a href="/" class="quick-link">
+            <i class="fas fa-home"></i>
+            Trang chủ
+        </a>
+        <a href="/MyRollcall" class="quick-link">
+            <i class="fas fa-user-graduate"></i>
+            Kết quả điểm danh
+        </a>
+        <a href="/logout" class="quick-link">
+            <i class="fas fa-sign-out-alt"></i>
+            Đăng xuất
+        </a>
     </div>
-    <div>
-        <p>mã số sinh viên: {{student.MSSV}}</p>
+</section>
+
+<!-- Profile Section -->
+<div class="profile-container">
+    <img src="/static/9706583.png" alt="app icon" class="profile-image">
+    
+    <div class="profile-info">
+        <div class="info-item">
+            <div class="info-icon">
+                <i class="fas fa-user"></i>
+            </div>
+            <div class="info-content">
+                <div class="info-label">Họ và tên</div>
+                <div class="info-value">{{profileData['name']}}</div>
+            </div>
+        </div>
+        
+        <div class="info-item">
+            <div class="info-icon">
+                <i class="fas fa-id-card"></i>
+            </div>
+            <div class="info-content">
+                <div class="info-label">Mã số sinh viên</div>
+                <div class="info-value">{{profileData['id']}}</div>
+            </div>
+        </div>
+        
+        <div class="info-item">
+            <div class="info-icon">
+                <i class="fas fa-users"></i>
+            </div>
+            <div class="info-content">
+                <div class="info-label">Lớp học</div>
+                <div class="info-value">{{profileData['class']}}</div>
+            </div>
+        </div>
+        
+        <div class="info-item">
+            <div class="info-icon">
+                <i class="fas fa-birthday-cake"></i>
+            </div>
+            <div class="info-content">
+                <div class="info-label">Ngày sinh</div>
+                <div class="info-value">{{profileData['birthday']}}</div>
+            </div>
+        </div>
     </div>
-    <div>
-        <p>lớp học: {{student.classId}}</p>
-    </div>
-    <div>
-        <p>id vân tay: {{student.fingerPrintId}}</p>
-    </div>
-    {% if SH.permissionList["CHANGE::SELF::PASSWORD"] %}
-        <a href="/{{SH.accName}}/changePassworld" class="button1">đổi mật khẩu</a>
-    {% endif %}
 </div>
-<h3>nhật ký điểm danh:</h3>
-<table>
-    <tr>
-        <th>ngày</th>
-        <th>giờ</th>
-    </tr>
-    {% for rollcall in rollcalls %}
-    <tr>
-        <td>{{ rollcall.date_create.strftime('%d / %m / %Y') }}</td>
-        <td>{{ rollcall.date_create.strftime('%Hh : %Mp : %Ss') }}</td>
-    </tr>
-{% endfor %}
-</table>
 {% endblock %}

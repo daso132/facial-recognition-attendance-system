@@ -1,641 +1,1415 @@
 # set-Executionpolicy -scope process -Executionpolicy Bypass  
 # env\Scripts\activate
 import random
-from flask import Flask, render_template, url_for, request, session, redirect, jsonify, send_file
-from flask_sqlalchemy import SQLAlchemy 
+from flask import Flask, render_template, url_for, request, session, redirect, jsonify, send_file, g, Response
+
 from datetime import datetime
 from flask_wtf import FlaskForm
-from wtforms import StringField, PasswordField, IntegerField, SubmitField, DateField, IntegerField, SelectField
-from wtforms.validators import input_required, length, ValidationError
+from wtforms import StringField, PasswordField, IntegerField, SubmitField, DateField, IntegerField, SelectField, DateTimeField
+from wtforms.validators import input_required, length, ValidationError, DataRequired, Optional
+from flask_wtf.file import FileField, FileRequired, FileAllowed
 from flask_bcrypt import Bcrypt
-from sqlalchemy import func
+import psycopg2
 import base64
 import os
 from random import choice
 from string import ascii_letters
+from camera import VideoCamera, communication
+import time
+from flask import jsonify
 
 #----------------------------------------INIT AREA------------------------------------------
+serverIP = "172.20.10.3"
+#serverIP = "127.0.0.1"
 
 
 #flask init
 app = Flask(__name__)
+app.config['SECRET_KEY'] = '12345678'
+camera = VideoCamera(serverIP)
+communication = communication(serverIP)
+
 #SQL init
-app.config['SQLALCHEMY_DATABASE_URI'] = 'sqlite:///test.db'
-app.config['SECRET_KEY'] = 'GTA_6_WILL_RELEASE_NEXT_YEAR'
-db = SQLAlchemy(app)
+
+def get_db():
+    if 'db' not in g:
+        g.db = psycopg2.connect(
+            dbname="project1",
+            user="postgres",
+            password="4llllk232323",
+            host="localhost"
+        )
+    return g.db
+
+@app.teardown_appcontext
+def close_db_connection(error):
+    db = g.pop('db', None)
+    if db is not None:
+        db.close()
+
+
 bcrypt = Bcrypt(app)
 
 #----------------------------globle variable and funtion------------------------------------------------
 
-class Create_Accout_form1(FlaskForm):
-    name = StringField(validators = [input_required(), length(min=4, max=20)], render_kw={"placeholder":"account name"})
-    passworld = PasswordField(validators = [input_required(), length(min=4, max=128)], render_kw={"placeholder":"Password"})
-    retypePassworld = PasswordField(validators = [input_required(), length(min=4, max=20)], render_kw={"placeholder":"Retype Password"})
+class UploadForm(FlaskForm):
+    id = StringField(validators = [input_required(), length(min=8, max=36)], render_kw={"placeholder":"mã số sinh viên"})
+    image = FileField('Chọn ảnh', validators=[
+        FileRequired(),
+        FileAllowed(['jpg', 'jpeg', 'png', 'bmp', 'gif'], 'Chỉ chấp nhận ảnh!')
+    ])
+    submit = SubmitField('Gửi ảnh')
+    def validate_id(self, id):
+        conn = get_db()
+        cur = conn.cursor()
+        cur.execute("SELECT EXISTS(SELECT 1 FROM students WHERE student_id= %s)", (id.data,))
+        exitting_id = cur.fetchone()[0]
+        cur.close()
+        if not exitting_id:
+            raise ValidationError("Student code does not exit")
+
+# form tạo tài khoản, chỉ người quản lý được dùng
+class Create_Accout_form(FlaskForm):
+    name = StringField(validators = [input_required(), length(min=4, max=36)], render_kw={"placeholder":"account name"})
+    password = PasswordField(validators = [input_required(), length(min=4, max=36)], render_kw={"placeholder":"Password"})
+    retypePassword = PasswordField(validators = [input_required(), length(min=4, max=36)], render_kw={"placeholder":"Retype Password"})
+    type = SelectField('loại tài khoản', choices=[('Teacher',"giáo viên"),('Student','sinh viên'),('Admin','quản lý')] )
+    personId = StringField(validators = [Optional(), length(min=8, max=36)], render_kw={"placeholder":" mã định danh"})
     submit = SubmitField("create")
-    def validate_passworld(self, passworld):
-        if passworld.data != self.retypePassworld.data:
+    def validate_personId(self,personId):
+        if not type == "Admin" and not personId: 
+            raise ValidationError("Non admin accout neeed an identification id")
+        if self.type == "Student":
+            conn = get_db()
+            cur = conn.cursor()
+            cur.execute("SELECT EXISTS(SELECT 1 FROM students WHERE student_id = %s)", (personId.data,))
+            exitting_student = cur.fetchone()[0]
+            cur.close()
+            if not exitting_student:
+                raise ValidationError("Student Id not exit")
+        elif self.type == "Teacher":
+            conn = get_db()
+            cur = conn.cursor()
+            cur.execute("SELECT EXISTS(SELECT 1 FROM teachers WHERE teacher_id = %s)", (personId.data,))
+            exitting_teacher = cur.fetchone()[0]
+            cur.close()
+            if not exitting_teacher:
+                raise ValidationError("Teacher Id not exit")
+            
+    def validate_password(self, password):
+        if password.data != self.retypePassword.data:
             raise ValidationError("Password does not match, please re-enter")
     def validate_name(self, name):
-        exitting_name = AccoutManager.query.filter_by(name = name.data).first()
+        conn = get_db()
+        cur = conn.cursor()
+        cur.execute("SELECT EXISTS(SELECT 1 FROM accounts WHERE account_name = %s)", (name.data,))
+        exitting_name = cur.fetchone()[0]
+        cur.close()
         if exitting_name:
             raise ValidationError("The account name already exists, please choose another name")
         
-
-class create_student_Data_form(FlaskForm):
-    MSSV = StringField(validators = [input_required(), length(min=8, max=16)], render_kw={"placeholder":"Student ID"})
-    name = StringField(validators = [input_required(), length(min=1, max=128)], render_kw={"placeholder":"tên sinh viên"})
-    RFID = StringField(validators = [length(min=1, max=32)], render_kw={"placeholder":"RFID"})
-    Class = StringField(validators = [input_required(), length(min=1, max=16)], render_kw={"placeholder":"tên lớp"})
-    submit = SubmitField("create")
-    def validate_MSSV(self, MSSV):
-        exitting_MSSV = StudentData.query.filter_by(MSSV = MSSV.data).first()
-        if exitting_MSSV:
-            raise ValidationError("Student code already exists")
-        
-class add_device_form(FlaskForm):
-    id = StringField(validators = [input_required(), length(min=8, max=16)], render_kw={"placeholder":"Device ID"})
-    classId = StringField(validators = [length(min=1, max=16)], render_kw={"placeholder":"Class ID"})
-    submit = SubmitField("create")
-
-
-class create_class_form(FlaskForm):
-    id = StringField(validators = [input_required(), length(min=1, max=16)], render_kw={"placeholder":"Course id"})
-    name = StringField(validators = [input_required(), length(min=1, max=128)], render_kw={"placeholder":"Course name"})
-    teacher = StringField(validators = [input_required(), length(min=10, max=16)], render_kw={"placeholder":"Teacher ID"})
-    submit = SubmitField("create")
-    def validate_name(self, id):
-        exitting_name = ClassData.query.filter_by(id = id.data).first()
-        if exitting_name:
-            raise ValidationError("class id already exists")
-
-
+# tạo giáo viên, chỉ người quản lý được dùng:
 class create_teacher_form(FlaskForm):
-    id = StringField(validators = [input_required(), length(min=8, max=16)], render_kw={"placeholder":"Teacher ID"})
-    name = StringField(validators = [input_required(), length(min=1, max=128)], render_kw={"placeholder":"Teacher name"})
+    id = StringField(validators = [input_required(), length(min=8, max=36)], render_kw={"placeholder":"mã giáo viên"})
+    name = StringField(validators = [input_required(), length(min=1, max=128)], render_kw={"placeholder":"tên giáo viên"})
     submit = SubmitField("create")
     def validate_id(self, id):
-        exitting_id = Teacher.query.filter_by(id = id.data).first()
+        conn = get_db()
+        cur = conn.cursor()
+        cur.execute("SELECT EXISTS(SELECT 1 FROM teachers WHERE teacher_id= %s)", (id.data,))
+        exitting_id = cur.fetchone()[0]
+        cur.close()
         if exitting_id:
             raise ValidationError("Teacher code already exists")
         
-class add_student_form(FlaskForm):
-    MSSV = StringField(validators = [input_required(), length(min=8, max=16)], render_kw={"placeholder":"Student ID"})
-    submit = SubmitField("Add")
 
-class add_class_form(FlaskForm):
-    id = StringField(validators = [input_required(), length(min=1, max=16)], render_kw={"placeholder":"Course id"})
-    submit = SubmitField("Add")
+class update_teacher_form(FlaskForm):
+    id = StringField(render_kw={"placeholder":"mã giáo viên"})
+    name = StringField(validators = [input_required(), length(min=1, max=128)], render_kw={"placeholder":"tên giáo viên"})
+    submit = SubmitField("update")
 
-class test_form(FlaskForm):
-    RFID = StringField(validators = [input_required(), length(min=1, max=16)], render_kw={"placeholder":"Enter RFID"})
+        
+# tạo subject, chỉ người quản lý được dùng:
+class create_subject_form(FlaskForm):
+    id = StringField(validators = [input_required(), length(min=8, max=36)], render_kw={"placeholder":"mã môn học"})
+    name = StringField(validators = [input_required(), length(min=1, max=128)], render_kw={"placeholder":"tên môn học"})
     submit = SubmitField("create")
+    def validate_id(self, id):
+        conn = get_db()
+        cur = conn.cursor()
+        cur.execute("SELECT EXISTS(SELECT 1 FROM subjects WHERE subject_id= %s)", (id.data,))
+        exitting_id = cur.fetchone()[0]
+        cur.close()
+        if exitting_id:
+            raise ValidationError("subject id already exists")
+        
+class update_subject_form(FlaskForm):
+    id = StringField(render_kw={"placeholder":"mã môn học"})
+    name = StringField(validators = [input_required(), length(min=1, max=128)], render_kw={"placeholder":"tên môn học"})
+    submit = SubmitField("update")
+
+        
+# tạo địa điểm:
+class create_location_form(FlaskForm):
+    id = StringField(validators = [input_required(), length(min=1, max=16)], render_kw={"placeholder":"id địa điểm"})
+    name = StringField(validators = [input_required(), length(min=1, max=128)], render_kw={"placeholder":"tên địa điểm"})
+    submit = SubmitField("create")
+    def validate_id(self, id):
+        conn = get_db()
+        cur = conn.cursor()
+        cur.execute("SELECT EXISTS(SELECT 1 FROM locations WHERE location_id= %s)", (id.data,))
+        exitting_name = cur.fetchone()[0]
+        cur.close()
+        if exitting_name:
+            raise ValidationError("location id already exists")
+        
+class update_location_form(FlaskForm):
+    id = StringField(validators = [input_required(), length(min=1, max=16)], render_kw={"placeholder":"id địa điểm"})
+    name = StringField(validators = [input_required(), length(min=1, max=128)], render_kw={"placeholder":"tên địa điểm"})
+    submit = SubmitField("update")
+        
+# tạo class
+class create_class_form(FlaskForm):
+    id = StringField(validators = [input_required(), length(min=1, max=16)], render_kw={"placeholder":"id lớp"})
+    name = StringField(validators = [input_required(), length(min=1, max=128)], render_kw={"placeholder":"tên lớp học"})
+    teacher = StringField(validators = [input_required(), length(min=10, max=16)], render_kw={"placeholder":"id giáo viên"})
+    submit = SubmitField("create")
+    def validate_id(self, id):
+        conn = get_db()
+        cur = conn.cursor()
+        cur.execute("SELECT EXISTS(SELECT 1 FROM classes WHERE class_id= %s)", (id.data,))
+        exitting_name = cur.fetchone()[0]
+        cur.close()
+        if exitting_name:
+            raise ValidationError("class id already exists")
+    def validate_teacher(self, teacher):
+        conn = get_db()
+        cur = conn.cursor()
+        cur.execute("SELECT EXISTS(SELECT 1 FROM teachers WHERE teacher_id= %s)", (teacher.data,))
+        exitting_teacher = cur.fetchone()[0]
+        cur.close()
+        if not exitting_teacher:
+            raise ValidationError("teacher id is not exists")
+        
+class update_class_form(FlaskForm):
+    id = StringField(render_kw={"placeholder":"id lớp"})
+    name = StringField(validators = [input_required(), length(min=1, max=128)], render_kw={"placeholder":"tên lớp học"})
+    teacher = StringField(validators = [input_required(), length(min=10, max=16)], render_kw={"placeholder":"id giáo viên"})
+    submit = SubmitField("update")
+    def validate_teacher(self, teacher):
+        conn = get_db()
+        cur = conn.cursor()
+        cur.execute("SELECT EXISTS(SELECT 1 FROM teachers WHERE teacher_id= %s)", (teacher.data,))
+        exitting_teacher = cur.fetchone()[0]
+        cur.close()
+        if not exitting_teacher:
+            raise ValidationError("teacher id is not exists")
+        
+# tạo lesson group
+class create_lesson_groups_form(FlaskForm):
+    id = StringField(validators = [input_required(), length(min=1, max=36)], render_kw={"placeholder":"id nhóm buổi học"})
+    name = StringField(validators = [input_required(), length(min=1, max=128)], render_kw={"placeholder":"tên buổi học"})
+    subject = StringField(validators = [input_required(), length(min=1, max=36)], render_kw={"placeholder":"id môn học"})
+    submit = SubmitField("create")
+    def validate_id(self, id):
+        conn = get_db()
+        cur = conn.cursor()
+        cur.execute("SELECT EXISTS(SELECT 1 FROM lesson_groups WHERE group_id= %s)", (id.data,))
+        exitting_name = cur.fetchone()[0]
+        cur.close()
+        if exitting_name:
+            raise ValidationError("lesson group id already exists")
+    def validate_subject(self, subject):
+        conn = get_db()
+        cur = conn.cursor()
+        cur.execute("SELECT EXISTS(SELECT 1 FROM subjects WHERE subject_id= %s)", (subject.data,))
+        exitting_subject = cur.fetchone()[0]
+        cur.close()
+        if not exitting_subject:
+            raise ValidationError("subjet id is not exists")
+        
 
 
+class update_lesson_groups_form(FlaskForm):
+    id = StringField(validators = [input_required(), length(min=1, max=36)], render_kw={"placeholder":"id nhóm buổi học"})
+    name = StringField(validators = [input_required(), length(min=1, max=128)], render_kw={"placeholder":"tên buổi học"})
+    subject = StringField(validators = [input_required(), length(min=1, max=36)], render_kw={"placeholder":"id môn học"})
+    submit = SubmitField("update")
+    def validate_subject(self, subject):
+        conn = get_db()
+        cur = conn.cursor()
+        cur.execute("SELECT EXISTS(SELECT 1 FROM subjects WHERE subject_id= %s)", (subject.data,))
+        exitting_subject = cur.fetchone()[0]
+        cur.close()
+        if not exitting_subject:
+            raise ValidationError("subjet id is not exists")
+
+
+# form tạo sinh viên, chỉ khả dụng cho người quản lý:
+class create_student_Data_form(FlaskForm):
+    id = StringField(validators = [input_required(), length(min=8, max=36)], render_kw={"placeholder":"mã số sinh viên"})
+    name = StringField(validators = [input_required(), length(min=1, max=128)], render_kw={"placeholder":"tên sinh viên"})
+    birthday = DateField(validators = [DataRequired()], format='%Y-%m-%d', render_kw={"placeholder":"ngày tháng năm sinh"})
+    Class = StringField(validators = [input_required(), length(min=1, max=36)], render_kw={"placeholder":"mã lớp"})
+    submit = SubmitField("create")
+    def validate_id(self, id):
+        conn = get_db()
+        cur = conn.cursor()
+        cur.execute("SELECT EXISTS(SELECT 1 FROM students WHERE student_id= %s)", (id.data,))
+        exitting_id = cur.fetchone()[0]
+        cur.close()
+        if exitting_id:
+            raise ValidationError("Student code already exists")
+    def validate_Class(self,Class):
+        conn = get_db()
+        cur = conn.cursor()
+        cur.execute("SELECT EXISTS(SELECT 1 FROM classes WHERE class_id= %s)", (Class.data,))
+        exitting_class = cur.fetchone()[0]
+        cur.close()
+        if not exitting_class:
+            raise ValidationError("class id is not exists")
+
+class update_student_Data_form(FlaskForm):
+    id = StringField(render_kw={"placeholder":"mã số sinh viên"})
+    name = StringField(validators = [input_required(), length(min=1, max=128)], render_kw={"placeholder":"tên sinh viên"})
+    birthday = DateField(validators = [DataRequired()], format='%Y-%m-%d', render_kw={"placeholder":"ngày tháng năm sinh"})
+    Class = StringField(validators = [input_required(), length(min=1, max=36)], render_kw={"placeholder":"mã lớp"})
+    submit = SubmitField("update")
+    def validate_Class(self,Class):
+        conn = get_db()
+        cur = conn.cursor()
+        cur.execute("SELECT EXISTS(SELECT 1 FROM classes WHERE class_id= %s)", (Class.data,))
+        exitting_class = cur.fetchone()[0]
+        cur.close()
+        if not exitting_class:
+            raise ValidationError("class id is not exists")
+
+# tạo thiết bị, không nên dùng trong thực tế:
+class create_device_form(FlaskForm):
+    token = StringField(validators = [input_required(), length(min=1, max=36)], render_kw={"placeholder":"token thiết bị"})
+    type = StringField(validators = [input_required(), length(min=1, max=3)], render_kw={"placeholder":"loại thiết bị"})
+    version = StringField(validators = [input_required(), length(min=1, max=24)], render_kw={"placeholder":"phiên bản phần mềm"})
+    author = StringField(validators = [input_required(), length(min=1, max=36)], render_kw={"placeholder":"id giáo viên sử dụng"})
+    location = StringField(validators = [input_required(), length(min=1, max=36)], render_kw={"placeholder":"id vị trí sử dụng"})
+    submit = SubmitField("create")
+    def validate_token(self, token):
+        conn = get_db()
+        cur = conn.cursor()
+        cur.execute("SELECT EXISTS(SELECT 1 FROM devices WHERE device_token= %s)", (token.data,))
+        exitting_token = cur.fetchone()[0]
+        cur.close()
+        if exitting_token:
+            raise ValidationError("token id already exists")
+    def validate_author(self, author):
+        conn = get_db()
+        cur = conn.cursor()
+        cur.execute("SELECT EXISTS(SELECT 1 FROM teachers WHERE teacher_id= %s)", (author.data,))
+        exitting_author = cur.fetchone()[0]
+        cur.close()
+        if not exitting_author:
+            raise ValidationError("teacher id is not exists")
+    def validate_location(self, location):
+        conn = get_db()
+        cur = conn.cursor()
+        cur.execute("SELECT EXISTS(SELECT 1 FROM locations WHERE location_id= %s)", (location.data,))
+        exitting_location = cur.fetchone()[0]
+        cur.close()
+        if not exitting_location:
+            raise ValidationError("location id is not exists")
+        
+
+class update_device_form(FlaskForm):
+    token = StringField(render_kw={"placeholder":"token thiết bị"})
+    type = StringField(validators = [input_required(), length(min=1, max=3)], render_kw={"placeholder":"loại thiết bị"})
+    version = StringField(validators = [input_required(), length(min=1, max=24)], render_kw={"placeholder":"phiên bản phần mềm"})
+    author = StringField(validators = [input_required(), length(min=1, max=36)], render_kw={"placeholder":"id giáo viên sử dụng"})
+    location = StringField(validators = [input_required(), length(min=1, max=36)], render_kw={"placeholder":"id vị trí sử dụng"})
+    submit = SubmitField("update")
+    def validate_author(self, author):
+        conn = get_db()
+        cur = conn.cursor()
+        cur.execute("SELECT EXISTS(SELECT 1 FROM teachers WHERE teacher_id= %s)", (author.data,))
+        exitting_author = cur.fetchone()[0]
+        cur.close()
+        if not exitting_author:
+            raise ValidationError("teacher id is not exists")
+    def validate_location(self, location):
+        conn = get_db()
+        cur = conn.cursor()
+        cur.execute("SELECT EXISTS(SELECT 1 FROM locations WHERE location_id= %s)", (location.data,))
+        exitting_location = cur.fetchone()[0]
+        cur.close()
+        if not exitting_location:
+            raise ValidationError("location id is not exists")
+
+# tạo buổi học:
+class create_lesson_form(FlaskForm):
+    id = StringField(validators = [input_required(), length(min=1, max=36)], render_kw={"placeholder":"id buổi học"})
+    name = StringField(validators = [input_required(), length(min=1, max=128)], render_kw={"placeholder":"tên buổi học"})
+    start = DateTimeField('Thời gian bắt đầu',format='%Y-%m-%d %H:%M:%S',validators=[DataRequired()])
+    end = DateTimeField('Thời gian kết thúc',format='%Y-%m-%d %H:%M:%S',validators=[DataRequired()])
+    group = StringField(validators = [input_required(), length(min=1, max=36)], render_kw={"placeholder":"id nhóm buổi học"})
+    teacher = StringField(validators = [input_required(), length(min=10, max=16)], render_kw={"placeholder":"id giáo viên"})
+    location = StringField(validators = [input_required(), length(min=1, max=36)], render_kw={"placeholder":"id vị trí sử dụng"})
+    submit = SubmitField("create")
+    def validate_group(self, group):
+        conn = get_db()
+        cur = conn.cursor()
+        cur.execute("SELECT EXISTS(SELECT 1 FROM lesson_groups WHERE group_id= %s)", (group.data,))
+        exitting_group = cur.fetchone()[0]
+        cur.close()
+        if not exitting_group:
+            raise ValidationError("lesson group id is not exists")
+    def validate_teacher(self, teacher):
+        conn = get_db()
+        cur = conn.cursor()
+        cur.execute("SELECT EXISTS(SELECT 1 FROM teachers WHERE teacher_id= %s)", (teacher.data,))
+        exitting_teacher = cur.fetchone()[0]
+        cur.close()
+        if not exitting_teacher:
+            raise ValidationError("teacher id is not exists")
+    def validate_location(self, location):
+        conn = get_db()
+        cur = conn.cursor()
+        cur.execute("SELECT EXISTS(SELECT 1 FROM locations WHERE location_id= %s)", (location.data,))
+        exitting_location = cur.fetchone()[0]
+        cur.close()
+        if not exitting_location:
+            raise ValidationError("location id is not exists")
+        
+
+class update_lesson_form(FlaskForm):
+    id = StringField(render_kw={"placeholder":"id buổi học"})
+    name = StringField(validators = [input_required(), length(min=1, max=128)], render_kw={"placeholder":"tên buổi học"})
+    start = DateTimeField('Thời gian bắt đầu',format='%Y-%m-%d %H:%M:%S',validators=[DataRequired()])
+    end = DateTimeField('Thời gian kết thúc',format='%Y-%m-%d %H:%M:%S',validators=[DataRequired()])
+    group = StringField(validators = [input_required(), length(min=1, max=36)], render_kw={"placeholder":"id nhóm buổi học"})
+    teacher = StringField(validators = [input_required(), length(min=1, max=16)], render_kw={"placeholder":"id giáo viên"})
+    location = StringField(validators = [input_required(), length(min=1, max=36)], render_kw={"placeholder":"id vị trí sử dụng"})
+    submit = SubmitField("update")
+    def validate_group(self, group):
+        conn = get_db()
+        cur = conn.cursor()
+        cur.execute("SELECT EXISTS(SELECT 1 FROM lesson_groups WHERE group_id= %s)", (group.data,))
+        exitting_group = cur.fetchone()[0]
+        cur.close()
+        if not exitting_group:
+            raise ValidationError("lesson group id is not exists")
+    def validate_teacher(self, teacher):
+        conn = get_db()
+        cur = conn.cursor()
+        cur.execute("SELECT EXISTS(SELECT 1 FROM teachers WHERE teacher_id= %s)", (teacher.data,))
+        exitting_teacher = cur.fetchone()[0]
+        cur.close()
+        if not exitting_teacher:
+            raise ValidationError("teacher id is not exists")
+    def validate_location(self, location):
+        conn = get_db()
+        cur = conn.cursor()
+        cur.execute("SELECT EXISTS(SELECT 1 FROM locations WHERE location_id= %s)", (location.data,))
+        exitting_location = cur.fetchone()[0]
+        cur.close()
+        if not exitting_location:
+            raise ValidationError("location id is not exists")
+
+# from đăng nhập
 class login_form(FlaskForm):
-    name = StringField(validators = [input_required(), length(min=4, max=20)], render_kw={"placeholder":"Accout"})
-    passworld = PasswordField(validators = [input_required(), length(min=4, max=128)], render_kw={"placeholder":"Passworld"})
+    name = StringField(validators = [input_required(), length(min=4, max=36)], render_kw={"placeholder":"Accout"})
+    password = PasswordField(validators = [input_required(), length(min=4, max=36)], render_kw={"placeholder":"password"})
     submit = SubmitField("log in")
 
 
             
 class sessionHandleSimple():
-    accName = ""
+    def login(self,id,name,type,personId = "None"):
+        session["accId"] = id
+        session["name"] = name
+        session["type"] = type
+        session["isLogin"] = True
+        if type == "Student":
+            session["studentId"] = personId
+        elif type == "Teacher":
+            session["teacherId"] = personId
+        
+
     def logout(self):
-        self.accName = ""
+        session.pop('accId', None)
+        session.pop('name', None)
+        session.pop('type', None)
+        session.pop('isLogin', None)
+        session.pop('studentId', None)
+        session.pop('teacherId', None)
+    
+    def getName(self):
+        if "name" in session and session["name"]:
+            return session["name"]
+        return "None"
+    
+    def getType(self):
+        if "type" in session and session["type"]:
+            return session["type"]
+        return "None"
+    
+    def getPersonId(self):
+        if session["type"] == "Student":
+            return session.get("studentId")
+        elif session["type"] == "Teacher":
+            return session.get("teacherId")
+        return None
+
     def isLogOn(self):
-        try:
-            if self.accName != "":
-                acc = AccoutManager.query.filter_by(name = self.accName).first
-                if acc:
-                    return True
-                else:
-                    return False
-        except:
+        if "isLogin" not in session or not session["isLogin"]:
             return False
-    def update(self):
-        self.accName = session["user"]
+        return True
+    
+    def isAdmin(self):
+        return  session["type"] == "Admin"
 
 SH = sessionHandleSimple()
 
 
-#----------------------------------------SQL AREA------------------------------------------
+#-------------------------------------------ACTUAL ROUTE AREA-------------------------------------------       
 
-Student_Subject = db.Table(
-    'Student_Subject',
-    db.Column('SubjectId',db.String(16), db.ForeignKey("classData.id")),
-    db.Column('StudentId',db.String(16), db.ForeignKey("studentData.MSSV"))
-
-)
-
-class AccoutManager(db.Model):
-    __tablename__ = "accoutManager"
-    name = db.Column(db.String(128), nullable = False, primary_key = True, unique = True)
-    password = db.Column(db.String(128), nullable = False)
-    def __repr__(self):
-        return f'<Accout: {self.name}>'
-    
-
-class DeviceManager(db.Model):
-    __tablename__ = "deviceManager"
-    id = db.Column(db.String(16), nullable = False, primary_key = True, unique = True)
-    classId = db.Column(db.String(16), db.ForeignKey("classData.id"), nullable = True)
-    def __repr__(self):
-        return f'<Accout: {self.id}>'
-
-class RollcallHistory(db.Model):
-    __tablename__ = "rollcallhistory"
-    id = db.Column(db.Integer, primary_key = True, nullable = False, unique = True)
-    date_create = db.Column(db.DateTime, default = datetime.now(tz=None))
-    studentdata = db.Column(db.String(10), db.ForeignKey("studentData.MSSV"), nullable = True)
-    classId = db.Column(db.String(16), db.ForeignKey("classData.id"),  nullable = True)
-    def __repr__(self):
-        return f'<Accout: {self.id}>'
-
-class Teacher(db.Model):
-    __tablename__ = "teacher"
-    id = db.Column(db.String(16), primary_key = True, nullable = False, unique = True)
-    name = db.Column(db.String(128), nullable = False)
-    className = db.relationship('ClassData', backref = 'teacher')
-    def __repr__(self):
-        return f'<Teacher: {self.id}>'
-
-
-
-class ClassData(db.Model):
-    __tablename__ = "classData"
-    id = db.Column(db.String(16), primary_key = True, nullable = False, unique = True)
-    name = db.Column(db.String(128), nullable = False, unique = True)
-    student = db.relationship('StudentData', secondary = Student_Subject, backref = 'ClassData')
-    teacherId = db.Column(db.String(16), db.ForeignKey("teacher.id"), nullable = True)
-    deviceList = db.relationship('DeviceManager', backref = 'classdata')
-    history = db.relationship('RollcallHistory', backref = 'classData')
-    def __repr__(self):
-        return f'<Class: {self.id}>'
-
-
-
-class StudentData(db.Model):
-    __tablename__ = "studentData"
-    MSSV = db.Column(db.String(16), primary_key = True, nullable = False, unique = True)
-    name = db.Column(db.String(128), nullable = False)
-    RFID = db.relationship('RFID', backref = 'studentData')
-    rollcallHistory = db.relationship('RollcallHistory', backref = 'studentData')
-    def __repr__(self):
-        return f'<Student: {self.MSSV}>'
-
-
-class RFID(db.Model):
-    __tablename__ = "rfid"
-    id = db.Column(db.String(32), primary_key = True, nullable = False, unique = True)
-    fingerId = db.relationship('FingerPrintData1', backref = 'rfid')
-    student_data = db.Column(db.String(10),db.ForeignKey("studentData.MSSV"), nullable = True)
-    def __repr__(self):
-        return f'<Accout: {self.id}>'
-
-
-class FingerPrintData1(db.Model):
-    __tablename__ = "fingerPrintData"
-    fingerId = db.Column(db.Integer, primary_key = True, nullable = False, unique = True)
-    FingerPrintTemplate = db.Column(db.String(1024), nullable = True)
-    RFID = db.Column(db.String(16), db.ForeignKey("rfid.id"), nullable = True)
-    def __repr__(self):
-        return f'<Accout: {self.fingerId}>'
-    
-    
-with app.app_context():
-    db.create_all()  
-
-#-------------------------------------------CLIENT COMMUNICATION AREA-------------------------------------------
-
-@app.route('/upload_fingerprint', methods=['GET','POST'])
-def upload_fingerprint():
-    try:
-        
-        data = request.json
-        fingerprint_base64 = data.get('fingerprint')
-        filename=data.get('filename')
-        if not fingerprint_base64 or not filename:
-            return jsonify({'error': 'Fingerprint data or filename is missing'}), 400
-        # Giai ma base64 du lieu nhan
-       
-        fingerprint_data_compact = ""
-        fingerprint_data_compact = str(fingerprint_base64)[:32] + " ... " + str(fingerprint_base64)[len(str(fingerprint_base64))-32:]
-        fingerprint_data = base64.b64decode(fingerprint_base64)
-        #kiểm tra xem RFID có tồn tại không
-        check_RFID = RFID.query.filter_by(id = filename).first()
-        #RFID chưa tồn tại thì tạo một cái
-        if(not check_RFID):
-            make_new_RFID = RFID(id = filename)
-            db.session.add(make_new_RFID)
-            db.session.commit()
-        #giờ đã chắc chắn có RFID giờ là lúc tạo fingerPrintData1
-        #tạo hàng cho bảng fingerPrintData gắn với RFID đã tạo/có sẵn từ trước
-        new_Finger_data = FingerPrintData1(FingerPrintTemplate = fingerprint_data_compact, RFID = filename)
-        db.session.add(new_Finger_data)
-        #lấy id này làm tên file luôn cho tiện
-        db.session.flush()
-        number = new_Finger_data.fingerId
-        filepath = "fingerFile/" + filename + "/" + str(number)
-        #thêm vào cơ sỡ dữ liệu
-        db.session.commit()
-        #luu data ra file
-        folderPath = "fingerFile/" + filename
-        if not os.path.exists(folderPath):
-            os.makedirs(folderPath)
-        with open(filepath, 'wb') as f:
-            f.write(fingerprint_data)
-        return jsonify({'message': 'Fingerprint data received successfully'}), 200
-    except Exception as e:
-        return jsonify({'error': str(e)}), 500
-    
-
-    
-@app.route('/download_fingerprint', methods=['GET','POST'])
-def download_fingerprint():
-    try:        
-        file_name = request.args.get('file')
-        file_id = request.args.get('fileId')
-        print(file_name)
-        print(file_id)
-        filepath = "fingerFile/" + file_name + "/" + file_id 
-        if not os.path.exists(filepath):
-            return jsonify({'error': 'Fingerprint data not found'}), 404
-        response=send_file(filepath, as_attachment=True)        
-        return response
-    except Exception as e:
-        return jsonify({'error': str(e)}), 500
-
-
-
-@app.route('/check_next_finger_id', methods=['GET','POST'])
-def check_next_finger_id():
-    try:        
-        file_name = request.args.get('file')
-        file_id = request.args.get('fileId')
-        path = "fingerFile/" + file_name
-        dir_list = os.listdir(path)
-        files_list = [f for f in dir_list if os.path.isfile(path + '/' + f)]
-        nextValue = 0 #id file cần trả về
-        find_id = False 
-        if not files_list: #nếu list rỗng thì return -1 nghĩa là không có data
-            return "-1"
-        for i in files_list:
-            if(int(file_id) == -1): # yêu  cầu từ client là -1 tức là cần tìm data đầu tiên
-                return str(i)
-            if(find_id): #nếu đã khớp id trong vòng lập trước thì trong vòng lập này trả về id hiện tại
-                nextValue = i
-                return str(nextValue)
-            if(int(i) == int(file_id)):# nếu khớp id thì find_id True để vòng lập sau trả về id tiếp theo
-                find_id = True
-        return "-1" # nếu không còn id để kiểm tra nữa thì trả svề -1 tức là hết id
-    except:
-        return "-1"
-    
-
-@app.route('/rollCall', methods=['GET','POST'])
-def rollCall():
-    try:        
-        file_name = request.args.get('RFID')
-        device = request.args.get('deviceId')
-        print(file_name)
-        print(device)
-        studentRollCall = StudentData.query.filter(StudentData.RFID.any(id = file_name)).first()
-        print("query pass")
-        if(studentRollCall):
-            classId = ClassData.query.filter(ClassData.deviceList.any(id = device)).first()
-            history = RollcallHistory(studentData = studentRollCall, classData = classId)
-            print("create pass")
-            db.session.add(history)
-            db.session.commit()
-            print("complete")
-            return "1"
-        print("not found")
-        return "-1"
-    except:
-        print("error")
-        return "-1"
-
- #-------------------------------------------ACTUAL ROUTE AREA-------------------------------------------       
-
-
-#xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
-@app.route('/clearHistory')
-def clearHistory():
-    history = RollcallHistory.query.order_by(RollcallHistory.id).all()
-    for h in history:
-        db.session.delete(h)
-    db.session.commit()
-    return redirect('/historyPage')
-
-@app.route('/testPage', methods = ['POST','GET'])
-def testPage():
-    form = test_form()
-    if form.validate_on_submit():
-        fingerprint_data = ''.join(choice(ascii_letters) for i in range(256))
-        if (len(fingerprint_data) > 64):
-            fingerprint_data_compact = fingerprint_data[:32] + " ... " + fingerprint_data[len(fingerprint_data)-32:]
-        filename = form.RFID.data
-        new_RFID = RFID.query.filter_by(id = filename).first()
-        if(not new_RFID):
-            make_new_RFID = RFID(id = filename)
-            db.session.add(make_new_RFID)
-            db.session.commit()
-        new_RFID = RFID.query.filter_by(id = filename)
-        new_Finger_data = FingerPrintData1(FingerPrintTemplate = fingerprint_data_compact, RFID = filename)
-        db.session.add(new_Finger_data)
-        db.session.flush()
-        number = new_Finger_data.fingerId
-        folderPath = "fingerFile/" + filename
-        filepath = "fingerFile/" + filename + "/" + str(number)
-        if not os.path.exists(folderPath):
-            os.makedirs(folderPath)
-        with open(filepath, 'wb') as f:
-            f.write(str.encode(fingerprint_data)) #str.encode for test only
-        db.session.commit()
-    return render_template('testPage.html', form = form, SH = SH)
-
-
-
-@app.route('/testPage1', methods = ['POST','GET'])
-def testPage1():
-    form = test_form()
-    if form.validate_on_submit():
-        file_name = form.RFID.data
-        studentRollCall = StudentData.query.filter(StudentData.RFID.any(id = file_name)).first()
-        if(studentRollCall):
-            history = RollcallHistory(studentdata = studentRollCall.MSSV)
-            db.session.add(history)
-            db.session.commit()
-        db.session.commit()
-    return render_template('testPage.html', form = form, SH = SH)
-    
-
- 
-@app.route('/login', methods = ['POST','GET'])
-def login1():
-    form = login_form()
-    if form.validate_on_submit():
-        accName = AccoutManager.query.filter_by(name = form.name.data).first()
-        if accName:
-            if bcrypt.check_password_hash(accName.password, form.passworld.data):
-                session["user"] = accName.name
-                SH.update()
-                return redirect('/')
-    return render_template('login.html', form = form, SH = SH)
-
-
-
-@app.route('/register', methods = ['POST','GET'])
-def register1():
-    form = Create_Accout_form1()
-    if form.validate_on_submit():
-        encryPassWorld = bcrypt.generate_password_hash(form.passworld.data)
-        new_acc = AccoutManager(name = form.name.data, password = encryPassWorld)
-        db.session.add(new_acc)
-        db.session.commit()
-        return redirect('/login')
-    return render_template('new_accout.html', form = form, SH = SH)
-
-
-
-@app.route('/ClassPage',methods = ['POST','GET'])
-def ClassPage():
-    classes = ClassData.query.order_by(ClassData.id).all()
-    return render_template('ClassPage.html', classes = classes, SH = SH)
-
-
-@app.route('/CreateNewClass',methods = ['POST','GET'])
-def CreateNewClass():
-    form = create_class_form()
-    if form.validate_on_submit():
-        new_class = ClassData(id = form.id.data ,name = form.name.data, teacherId = form.teacher.data)
-        db.session.add(new_class)
-        db.session.commit()
-        return redirect('/ClassPage')
-    return render_template('CreateNewClass.html', form = form, SH = SH)
-
-
-@app.route('/TeacherPage',methods = ['POST','GET'])
-def TeacherPage():
-    teachers = Teacher.query.order_by(Teacher.id).all()
-    return render_template('teacherPage.html', teachers = teachers, SH = SH)
-
-
-@app.route('/CreateNewTeacher',methods = ['POST','GET'])
-def CreateNewTeacher():
-    form = create_teacher_form()
-    if form.validate_on_submit():
-        new_teacher = Teacher(name = form.name.data, id = form.id.data)
-        db.session.add(new_teacher)
-        db.session.commit()
-        return redirect('/TeacherPage')
-    return render_template('CreateNewTeacher.html', form = form, SH = SH)
-
-
-@app.route('/fingerPrintPage1', methods = ['POST','GET'])
-def fingerPrintPage1():
-        FingerPrints = FingerPrintData1.query.order_by(FingerPrintData1.fingerId).all()
-        return render_template('fingerPrint1.html', FingerPrints = FingerPrints, SH = SH)
-
-
-
-
-@app.route('/RollCallHistoryOfTeacher/<string:id>', methods = ['POST','GET'])
-def RollCallHistoryOfTeacher(id):
-        class_list = ClassData.query.filter_by(teacherId = id).all()
-        teacher = Teacher.query.filter_by(id = id).first()
-        class_name = []
-        history_list = []
-        for c in class_list:
-            class_name.append(c.name)
-            history  = RollcallHistory.query.filter_by(classId = c.id).all()
-            history_list.append(history)
-        
-        return render_template('StudentManagerForTeacher.html',teacher = teacher ,len = len(class_name), class_name = class_name, history_list= history_list, SH = SH)
-
-
-
-
-@app.route('/RFIDPage', methods = ['POST','GET'])
-def RFIDPage():
-    RFIDs = RFID.query.order_by(RFID.id).all()
-    return render_template('RFIDPage.html', RFIDs = RFIDs, SH = SH)
-
-
-@app.route('/deviceManager', methods = ['POST','GET'])
-def deviceManager():
-    devices = DeviceManager.query.order_by(DeviceManager.id).all()
-    return render_template('deviceManager.html', devices=devices, SH = SH)
-
-
-@app.route('/addDevice', methods = ['POST','GET'])
-def addDevice():
-    form = add_device_form()
-    if form.validate_on_submit():
-        device = DeviceManager(id = form.id.data, classId = form.classId.data)
-        db.session.add(device)
-        db.session.commit()
-        return redirect('/addDevice')
-    return render_template('CreateNewDevice.html',form = form, SH = SH)
-
-@app.route('/CreateNewStudent', methods = ['POST','GET'])
-def CreateNewStudent():
-        form = create_student_Data_form()
-        if form.validate_on_submit():
-            classRoom = ClassData.query.filter_by(id = form.Class.data).first_or_404()
-            new_stu = StudentData(MSSV = form.MSSV.data, name = form.name.data)
-            new_stu.ClassData.append(classRoom)
-            db.session.add(new_stu)
-            RFID_exit = RFID.query.filter_by(id = form.RFID.data).first_or_404()
-            if (RFID_exit):
-                new_stu.RFID.append(RFID_exit)
-            db.session.commit()
-            return redirect('/pageStudent')
-            
-        return render_template('CreateNewStudent.html', form = form, SH = SH)
-
-@app.route('/pageStudent', methods = ['POST','GET'])
-def pageStudent():
-        Students = StudentData.query.order_by(StudentData.MSSV).all()
-        return render_template('pageStudent.html', Students = Students, SH = SH)
-
-@app.route('/historyPage', methods = ['POST','GET'])
-def historyPage():
-        historyList = RollcallHistory.query.order_by(RollcallHistory.date_create).all()
-        return render_template('historyList.html', historyList = historyList, SH = SH)
-
-@app.route('/deleteThing/<string:what>/<string:id>')
-def deleteThing(id,what):
-        if what == "student":
-            student_to_delete = StudentData.query.get_or_404(id)
-            db.session.delete(student_to_delete)
-            db.session.commit()
-            return redirect('/pageStudent')
-        elif what == "RFID":
-            RFID_to_delete = RFID.query.get_or_404(id)
-            Child_Finger = FingerPrintData1.query.filter_by(RFID = id).all()
-            for CF in Child_Finger:
-                path ="fingerFile/" + id + "/" + str(CF.fingerId)
-                if os.path.exists(path):
-                    os.remove(path)
-                finger_to_delete = FingerPrintData1.query.get_or_404(CF.fingerId)
-                db.session.delete(finger_to_delete)
-            db.session.delete(RFID_to_delete)
-            db.session.commit()
-            return redirect('/RFIDPage')
-        elif what == "finger":
-            file_name = RFID.query.filter(RFID.fingerId.any(fingerId = id)).first()
-            if (file_name):
-                path ="fingerFile/" + file_name.id + "/" + id
-                if os.path.exists(path):
-                    os.remove(path)
-            finger_to_delete = FingerPrintData1.query.get_or_404(id)
-            db.session.delete(finger_to_delete)
-            db.session.commit()
-            return redirect('/fingerPrintPage1')
-        elif what == "class":
-            class_to_delete = ClassData.query.get_or_404(id)
-            db.session.delete(class_to_delete)
-            db.session.commit()
-            return redirect('/ClassPage')
-        elif what == "teacher":
-            teacher_to_delete = Teacher.query.get_or_404(id)
-            db.session.delete(teacher_to_delete)
-            db.session.commit()
-            return redirect('/TeacherPage')
-        elif what == "device":
-            device_to_delete = DeviceManager.query.get_or_404(id)
-            db.session.delete(device_to_delete)
-            db.session.commit()
-            return redirect('/deviceManager')
-        
-@app.route('/addThing/<string:what>/<string:id>', methods = ['POST','GET'])
-def addThing(id,what):
-    if what == "student":
-        student_to_update = StudentData.query.get_or_404(id)
-        form = add_class_form()
-        if form.validate_on_submit():
-            class_to_add = ClassData.query.filter_by(id = form.id.data).first_or_404()
-            student_to_update.ClassData.append(class_to_add)
-            db.session.commit()
-            return redirect('/pageStudent')
-        else:
-            return render_template('addStudent.html', student_to_update = student_to_update, form = form, SH = SH)
- 
-@app.route('/updateThing/<string:what>/<string:id>', methods = ['POST','GET'])
-def updatething(id,what):
-        if what == "student":
-            student_to_update = StudentData.query.get_or_404(id)
-            form = create_student_Data_form()
-            if request.method == 'POST':
-                student_to_update.MSSV = form.MSSV.data
-                student_to_update.name = form.name.data
-                RFID_exit = RFID.query.filter_by(id = form.RFID.data).first_or_404()
-                if (RFID_exit):
-                    student_to_update.RFID.clear()
-                    student_to_update.RFID.append(RFID_exit)
-                try:
-                    db.session.commit()
-                    return redirect('/pageStudent')
-                except:
-                    return 'something stopping us to do this action'
-            else:
-                return render_template('updateStudent.html', student_to_update = student_to_update, form = form, SH = SH)
-            
-        if what == "class":
-            class_to_update = ClassData.query.filter_by(id = id).first_or_404()
-            form = create_class_form()
-            if request.method == 'POST':
-                class_to_update.teacherId = form.teacher.data
-                class_to_update.name = form.name.data
-                try:
-                    db.session.commit()
-                    return redirect('/ClassPage')
-                except:
-                    return 'something stopping us to do this action'
-            else:
-                return render_template('updateClass.html', class_to_update = class_to_update, form = form, SH = SH)
-            
-        if what == "teacher":
-            teacher_to_update = Teacher.query.get_or_404(id)
-            form = create_teacher_form()
-            if request.method == 'POST':
-                teacher_to_update.id = form.id.data
-                teacher_to_update.name = form.name.data
-                try:
-                    db.session.commit()
-                    return redirect('/TeacherPage')
-                except:
-                    return 'something stopping us to do this action'
-            else:
-                return render_template('updateTeacher.html', teacher_to_update = teacher_to_update, form = form, SH = SH)
-            
-        if what == "device":
-            device_to_update = DeviceManager.query.get_or_404(id)
-            form = add_device_form()
-            if request.method == 'POST':
-                device_to_update.id = form.id.data
-                device_to_update.classId = form.classId.data
-                try:
-                    db.session.commit()
-                    return redirect('/deviceManager')
-                except:
-                    return 'something stopping us to do this action'
-            else:
-                return render_template('updateDevice.html', device_to_update = device_to_update, form = form, SH = SH)
 
 @app.route('/', methods = ['POST','GET'])
 def index():
     return render_template('mainPage.html', SH = SH)
+
+#=====================login, logout, register======================
+@app.route('/login', methods = ['POST','GET'])
+def login():
+    form = login_form()
+    if form.validate_on_submit():
+        conn = get_db()
+        cur = conn.cursor()
+        cur.execute("SELECT account_id, account_name, account_password, account_isAdmin, student_id, teacher_id FROM accounts WHERE account_name = %s", (form.name.data,))
+        data = cur.fetchone()
+        if not data:
+            return redirect('/')
+        acc = data
+        cur.close()
+        if acc:
+            accId = acc[0]
+            accName = acc[1]
+            accPass = acc[2]
+            accIsAdmin = acc[3]
+            accStudent = acc[4]
+            accTeacher = acc[5]
+            if bcrypt.check_password_hash(accPass, form.password.data):
+                if accIsAdmin:
+                    accType = 'Admin'
+                    SH.login(accId,accName,accType)
+                elif accStudent:
+                    accType = "Student"
+                    SH.login(accId,accName,accType,accStudent)
+                else:
+                    accType = 'Teacher'
+                    SH.login(accId,accName,accType,accTeacher)
+                return redirect('/')
+    return render_template('login.html', form = form, SH = SH)
+
+
+@app.route('/register', methods = ['POST','GET'])
+def register():
+#    if not SH.isLogOn() or not SH.isAdmin:
+#        return redirect('/login')
+    form = Create_Accout_form()
+    if form.validate_on_submit():
+        accName = form.name.data
+        accPass = form.password.data
+        accType = form.type.data
+        accPerson = form.personId.data
+        encrypassword = bcrypt.generate_password_hash(accPass).decode('utf-8')
+        conn = get_db()
+        cur = conn.cursor()
+        if accType == "Admin":
+            cur.execute(
+                "INSERT INTO accounts (account_name, account_password, account_isAdmin) VALUES (%s, %s, %s)",
+                (accName, encrypassword, True)
+            )
+            conn.commit()
+        elif accType == "Student":
+            cur.execute(
+                "INSERT INTO accounts (account_name, account_password, student_id) VALUES (%s, %s, %s)",
+                (accName, encrypassword, accPerson)
+            )
+            conn.commit()
+        elif accType == "Teacher":
+            cur.execute(
+                "INSERT INTO accounts (account_name, account_password, teacher_id) VALUES (%s, %s, %s)",
+                (accName, encrypassword, accPerson)
+            )
+            conn.commit()
+        cur.close()
+        return redirect('/login')
+    return render_template('new_accout.html', form = form, SH = SH)
+
 
 @app.route('/logout')
 def logout():
     SH.logout()
     return redirect('/')
 
+#==========================create thing====================
 
+#cần bổ sung, thay đổi:
+# teacher: done
+# Subjects: done
+# Class: done
+# location:  done
+# LessonGroup:  done
+# student: done
+# device: done
+# Lesson: done
+#==============
+
+@app.route('/CreateNewTeacher',methods = ['POST','GET'])
+def CreateNewTeacher():
+    if not SH.isLogOn() or not SH.isAdmin():
+        return redirect('/login')
+    form = create_teacher_form()
+    if form.validate_on_submit():
+        id = form.id.data 
+        name = form.name.data
+        conn = get_db()
+        cur = conn.cursor()
+
+        cur.execute(
+            "INSERT INTO teachers (teacher_id, teacher_name) VALUES (%s, %s)",
+            (id, name)
+        )
+        conn.commit()
+
+        cur.close()
+        return redirect('/TeacherPage')
+    return render_template('CreateNewTeacher.html', form = form, SH = SH)
+
+
+@app.route('/CreateNewSubject',methods = ['POST','GET'])
+def CreateNewSubject():
+    if not SH.isLogOn() or not SH.isAdmin():
+        return redirect('/login')
+    form = create_subject_form()
+    if form.validate_on_submit():
+        id = form.id.data 
+        name = form.name.data
+        conn = get_db()
+        cur = conn.cursor()
+
+        cur.execute(
+            "INSERT INTO subjects (subject_id, subject_name) VALUES (%s, %s)",
+            (id, name)
+        )
+        conn.commit()
+
+        cur.close()
+        return redirect('/SubjectPage')
+    return render_template('CreateNewSubjects.html', form = form, SH = SH)
+
+@app.route('/CreateNewLocation',methods = ['POST','GET'])
+def CreateNewLocation():
+    if not SH.isLogOn() or not SH.isAdmin():
+        return redirect('/login')
+    form = create_location_form()
+    if form.validate_on_submit():
+        id = form.id.data 
+        name = form.name.data
+        conn = get_db()
+        cur = conn.cursor()
+
+        cur.execute(
+            "INSERT INTO locations (location_id, location_name) VALUES (%s, %s)",
+            (id, name)
+        )
+
+        conn.commit()
+        cur.close()
+        return redirect('/LocationPage')
+    return render_template('CreateNewLocation.html', form = form, SH = SH)
+
+#tạo class mới
+@app.route('/CreateNewClass',methods = ['POST','GET'])
+def CreateNewClass():
+    if not SH.isLogOn() or not SH.isAdmin():
+        return redirect('/login')
+    form = create_class_form()
+    if form.validate_on_submit():
+        id = form.id.data 
+        name = form.name.data
+        teacherId = form.teacher.data
+        conn = get_db()
+        cur = conn.cursor()
+        cur.execute(
+            "INSERT INTO accounts (class_id, class_name, class_teacher) VALUES (%s, %s, %s)",
+            (id, name, teacherId)
+        )
+        conn.commit()
+        cur.close()
+        return redirect('/ClassPage')
+    return render_template('CreateNewClass.html', form = form, SH = SH)
+
+
+@app.route('/CreateNewLessonGroup',methods = ['POST','GET'])
+def CreateNewLessonGroup():
+    if not SH.isLogOn() or not SH.isAdmin():
+        return redirect('/login')
+    form = create_lesson_groups_form()
+    if form.validate_on_submit():
+        id = form.id.data 
+        name = form.name.data
+        subject = form.subject.data
+        conn = get_db()
+        cur = conn.cursor()
+        cur.execute(
+            "INSERT INTO lesson_groups (group_id, group_name, group_subject) VALUES (%s, %s, %s)",
+            (id, name, subject)
+        )
+        conn.commit()
+        cur.close()
+        return redirect('/LessonGroupPage')
+    return render_template('CreateNewLessonGroup.html', form = form, SH = SH)
+
+
+@app.route('/CreateNewStudent',methods = ['POST','GET'])
+def CreateNewStudent():
+    if not SH.isLogOn() or not SH.isAdmin():
+        return redirect('/login')
+    form = create_student_Data_form()
+    if form.validate_on_submit():
+        id = form.id.data 
+        name = form.name.data
+        birthday = form.birthday.data
+        studentClass = form.Class.data
+        conn = get_db()
+        cur = conn.cursor()
+        cur.execute(
+            "INSERT INTO students (student_id, student_name, student_birthday, student_class) VALUES (%s, %s, %s, %s)",
+            (id, name, birthday, studentClass)
+        )
+        conn.commit()
+        cur.close()
+        return redirect('/StudentPage')
+    return render_template('CreateNewStudent.html', form = form, SH = SH)
+
+
+@app.route('/CreateNewDevice',methods = ['POST','GET'])
+def CreateNewDevice():
+    if not SH.isLogOn() or not SH.isAdmin():
+        return redirect('/login')
+    form = create_device_form()
+    if form.validate_on_submit():
+        token = form.token.data 
+        type = form.type.data
+        version = form.version.data
+        author = form.author.data
+        location = form.location.data
+        conn = get_db()
+        cur = conn.cursor()
+        cur.execute(
+            "INSERT INTO devices (device_token, device_type, device_version, device_author, device_location) VALUES (%s, %s, %s, %s, %s)",
+            (token, type, version, author, location)
+        )
+        conn.commit()
+        cur.close()
+        communication.sendCommand("","","updateDeviceList:")
+        return redirect('/DevicePage')
+    return render_template('CreateNewDevice.html', form = form, SH = SH)
+
+
+@app.route('/CreateNewLesson',methods = ['POST','GET'])
+def CreateNewLesson():
+    if not SH.isLogOn() or not SH.isAdmin():
+        return redirect('/login')
+    form = create_lesson_form()
+    if form.validate_on_submit():
+        id = form.id.data
+        name = form.name.data
+        start = form.start.data
+        end = form.start.data
+        group = form.group.data
+        teacher = form.teacher.data
+        location = form.location.data
+        conn = get_db()
+        cur = conn.cursor()
+        cur.execute(
+            "INSERT INTO lessons (lesson_id, lesson_name, lesson_start, lesson_end, lesson_group, lesson_teacher, lesson_location) VALUES (%s, %s, %s, %s, %s, %s, %s)",
+            (id, name, start, end, group, teacher, location)
+        )
+        conn.commit()
+        cur.close()
+        return redirect('/LessonPage')
+    return render_template('CreateNewLesson.html', form = form, SH = SH)
+
+
+#================================view page======================================
+#todo:
+# TeacherPage: done
+# SubjectPage: done
+# LocationPage: done
+# ClassPage: done
+# LessonGroupPage: done
+# SudentPage: done
+# DevicePage: done
+# LessonPage: done
+# AccountPage: done
+# HistoryPage: done
+
+@app.route('/TeacherPage',methods = ['POST','GET'])
+def TeacherPage():
+    if not SH.isLogOn() or not SH.isAdmin():
+        return redirect('/login')
+    conn = get_db()
+    cur = conn.cursor()
+    cur.execute("SELECT * FROM teachers")
+    rows = cur.fetchall()
+    cur.close()
+    return render_template('TeacherPage.html', teachers = rows, SH = SH)
+
+@app.route('/SubjectPage',methods = ['POST','GET'])
+def SubjectPage():
+    if not SH.isLogOn() or not SH.isAdmin():
+        return redirect('/login')
+    conn = get_db()
+    cur = conn.cursor()
+    cur.execute("SELECT * FROM subjects")
+    rows = cur.fetchall()
+    cur.close()
+    return render_template('SubjectPage.html', Subjects = rows, SH = SH)
+
+@app.route('/LocationPage',methods = ['POST','GET'])
+def LocationPage():
+    if not SH.isLogOn() or not SH.isAdmin():
+        return redirect('/login')
+    conn = get_db()
+    cur = conn.cursor()
+    cur.execute("SELECT * FROM locations")
+    rows = cur.fetchall()
+    cur.close()
+    return render_template('LocationPage.html', Locations = rows, SH = SH)
+
+@app.route('/ClassPage',methods = ['POST','GET'])
+def ClassPage():
+    if not SH.isLogOn() or not SH.isAdmin():
+        return redirect('/login')
+    conn = get_db()
+    cur = conn.cursor()
+    cur.execute("""
+                SELECT classes.*, teachers.teacher_id, teachers.teacher_name
+                FROM classes
+                JOIN teachers ON classes.class_teacher = teachers.teacher_id
+                """)
+    rows = cur.fetchall()
+    cur.close()
+    return render_template('ClassPage.html', classes = rows, SH = SH)
+
+@app.route('/LessonGroupPage',methods = ['POST','GET'])
+def LessonGroupPage():
+    if not SH.isLogOn() or not SH.isAdmin():
+        return redirect('/login')
+    conn = get_db()
+    cur = conn.cursor()
+    cur.execute("SELECT * FROM lesson_groups")
+    rows = cur.fetchall()
+    cur.close()
+    return render_template('LessonGroupPage.html', LessonGroups = rows, SH = SH)
+
+@app.route('/StudentPage',methods = ['POST','GET'])
+def SudentPage():
+    if not SH.isLogOn() or not SH.isAdmin():
+        return redirect('/login')
+    conn = get_db()
+    cur = conn.cursor()
+    cur.execute("SELECT * FROM students")
+    rows = cur.fetchall()
+    cur.close()
+    return render_template('SudentPage.html', Sudents = rows, SH = SH)
+
+@app.route('/DevicePage',methods = ['POST','GET'])
+def DevicePage():
+    if not SH.isLogOn() or not SH.isAdmin():
+        return redirect('/login')
+    conn = get_db()
+    cur = conn.cursor()
+    cur.execute("SELECT * FROM devices")
+    rows = cur.fetchall()
+    cur.close()
+    return render_template('DevicePage.html', Devices = rows, SH = SH)
+
+@app.route('/LessonPage',methods = ['POST','GET'])
+def LessonPage():
+    if not SH.isLogOn() or not SH.isAdmin():
+        return redirect('/login')
+    conn = get_db()
+    cur = conn.cursor()
+    cur.execute("SELECT * FROM lessons")
+    rows = cur.fetchall()
+    cur.close()
+    return render_template('LessonPage.html', Lessons = rows, SH = SH)
+
+@app.route('/AccountPage',methods = ['POST','GET'])
+def AccountPage():
+    if not SH.isLogOn() or not SH.isAdmin():
+        return redirect('/login')
+    conn = get_db()
+    cur = conn.cursor()
+    cur.execute("SELECT * FROM accounts")
+    rows = cur.fetchall()
+    cur.close()
+    return render_template('AccountPage.html', Accounts = rows, SH = SH)
+
+@app.route('/HistoryPage',methods = ['POST','GET'])
+def HistoryPage():
+    if not SH.isLogOn() or not SH.isAdmin():
+        return redirect('/login')
+    conn = get_db()
+    cur = conn.cursor()
+    cur.execute("SELECT * FROM rollcall")
+    rows = cur.fetchall()
+    cur.close()
+    return render_template('HistoryPage.html', Historys = rows, SH = SH)
+
+
+#=======================================delete thing=====================================
+
+@app.route('/DeleteThing/<string:what>/<string:id>')
+def deleteThing(id,what):
+    if not SH.isLogOn() or not SH.isAdmin():
+        return redirect('/login')
+    acceptList = {
+        "teachers":"teacher_id", 
+        "subjects":"subject_id",
+        "locations":"location_id",
+        "classes":"class_id",
+        "lesson_groups":"group_id",
+        "students":"student_id",
+        "devices":"device_token",
+        "lessons":"lesson_id"
+    }
+    backList = {
+        "teachers":"TeacherPage", 
+        "subjects":"SubjectPage",
+        "locations":"LocationPage",
+        "classes":"ClassPage",
+        "lesson_groups":"LessonGroupPage",
+        "students":"SudentPage",
+        "devices":"DevicePage",
+        "lessons":"LessonPage"
+    }
+    conn = get_db()
+    cur = conn.cursor()
+    if what in acceptList:
+        cur.execute("DELETE FROM %s WHERE %s = %s", (what,acceptList[what],id))
+        conn.commit()
+    cur.close()
+    return redirect(f'/{backList[what]}')
+
+
+@app.route('/deleteAccout/<int:id>')
+def deleteAccout(id):
+    if not SH.isLogOn() or not SH.isAdmin():
+        return redirect('/login')
+    conn = get_db()
+    cur = conn.cursor()
+    cur.execute("DELETE FROM accounts WHERE account_id = %s", (id,))
+    conn.commit()
+    cur.close()
+    return redirect(f'/AccountPage')
+
+@app.route('/deleteHistory/<int:id>')
+def deleteHistory(id):
+    if not SH.isLogOn() or not SH.isAdmin():
+        return redirect('/login')
+    conn = get_db()
+    cur = conn.cursor()
+    cur.execute("DELETE FROM rollcall WHERE rollcall_id = %s", (id,))
+    conn.commit()
+    cur.close()
+    return redirect(f'/HistoryPage')
+
+#======================================update thing ==================================
+
+# teachers: done
+# subjects: done
+# locations: done
+# classes: done
+# lesson_groups: done
+# students: done
+# devices: done
+# lessons: done
+
+@app.route('/UpdateThing/<string:what>/<string:id>',methods = ['POST','GET'])
+def updateThing(id,what):
+    if not SH.isLogOn() or not SH.isAdmin():
+        return redirect('/login')
+    acceptList = [
+        "teachers", 
+        "subjects",
+        "locations",
+        "classes",
+        "lesson_groups",
+        "students",
+        "devices",
+        "lessons"
+    ]
+    if not what in acceptList:
+        return 
+    if what == "teachers":
+        form = update_teacher_form()
+        conn = get_db()
+        cur = conn.cursor()
+        cur.execute('SELECT * FROM teachers WHERE teacher_id = %s', (id,))
+        result = cur.fetchall()
+        cur.close()
+        if not result: 
+            return redirect('/TeacherPage')
+        oldData = result[0]
+        if form.validate_on_submit():
+            name = form.name.data
+            conn = get_db()
+            cur = conn.cursor()
+            cur.execute("""
+                UPDATE teachers
+                SET teacher_name = %s
+                WHERE teacher_id = %s
+            """, (name, id))
+            conn.commit()
+            cur.close()
+            return redirect('/TeacherPage')
+        return render_template('UpdateTeacher.html', form = form, SH = SH, oldData = oldData)
+    elif what == "subjects":
+        form = update_subject_form()
+        conn = get_db()
+        cur = conn.cursor()
+        cur.execute('SELECT * FROM subjects WHERE subject_id = %s', (id,))
+        result = cur.fetchall()
+        cur.close()
+        if not result:
+            return redirect('/SubjectPage')
+        oldData = result[0]
+        if form.validate_on_submit():
+            name = form.name.data
+            conn = get_db()
+            cur = conn.cursor()
+            cur.execute("""
+                UPDATE subjects
+                SET subject_name = %s
+                WHERE subject_id = %s
+            """, (name, id))
+            conn.commit()
+            cur.close()
+            return redirect('/SubjectPage')
+        return render_template('UpdateSubjects.html', form = form, SH = SH, oldData = oldData)
+    elif what == "locations":
+        form = update_location_form()
+        conn = get_db()
+        cur = conn.cursor()
+        cur.execute('SELECT * FROM locations WHERE location_id = %s', (id,))
+        result = cur.fetchall()
+        cur.close()
+        if not result:
+            return redirect('/LocationPage')
+        oldData = result[0]
+        if form.validate_on_submit():
+            name = form.name.data
+            conn = get_db()
+            cur = conn.cursor()
+            cur.execute("""
+                UPDATE locations
+                SET location_name = %s
+                WHERE location_id = %s
+            """, (name, id))
+            conn.commit()
+            cur.close()
+            return redirect('/LocationPage')
+        return render_template('UpdateLocation.html', form = form, SH = SH, oldData = oldData)
+    elif what == "classes":
+        form = update_class_form()
+        conn = get_db()
+        cur = conn.cursor()
+        cur.execute('SELECT * FROM classes WHERE class_id = %s', (id,))
+        result = cur.fetchall()
+        cur.close()
+        if not result:
+            return redirect('/ClassPage')
+        oldData = result[0]
+        if form.validate_on_submit():
+            name = form.name.data
+            teacherId = form.teacher.data
+            conn = get_db()
+            cur = conn.cursor()
+            cur.execute("""
+                UPDATE classes
+                SET class_name = %s, class_teacher = %s
+                WHERE class_id = %s
+            """, (name, teacherId, id))
+            conn.commit()
+            cur.close()
+            return redirect('/ClassPage')
+        return render_template('UpdateClass.html', form = form, SH = SH, oldData = oldData)
+    elif what == "lesson_groups":
+        form = update_lesson_groups_form()
+        conn = get_db()
+        cur = conn.cursor()
+        cur.execute('SELECT * FROM lesson_groups WHERE group_id = %s', (id,))
+        result = cur.fetchall()
+        cur.close()
+        if not result:
+            return redirect('/LessonGroupPage')
+        oldData = result[0]
+        if form.validate_on_submit():
+            name = form.name.data
+            subject = form.subject.data
+            conn = get_db()
+            cur = conn.cursor()
+            cur.execute("""
+                UPDATE lesson_groups
+                SET group_name = %s, group_subject = %s
+                WHERE group_id = %s
+            """, (name, subject, id))
+            conn.commit()
+            cur.close()
+            return redirect('/LessonGroupPage')
+        return render_template('UpdateLessonGroup.html', form = form, SH = SH, oldData = oldData)
+    elif what == "students":
+        form = update_student_Data_form()
+        conn = get_db()
+        cur = conn.cursor()
+        cur.execute('SELECT * FROM students WHERE student_id = %s', (id,))
+        result = cur.fetchall()
+        cur.close()
+        if not result:
+            return redirect('/StudentPage')
+        oldData = result[0]
+        if form.validate_on_submit():
+            name = form.name.data
+            birthday = form.birthday.data
+            studentClass = form.Class.data
+            conn = get_db()
+            cur = conn.cursor()
+            cur.execute("""
+                UPDATE students
+                SET student_name = %s, student_birthday = %s, student_class = %s
+                WHERE student_id = %s
+            """, (name, birthday, studentClass, id))
+            conn.commit()
+            cur.close()
+            return redirect('/StudentPage')
+        return render_template('UpdateStudent.html', form = form, SH = SH, oldData = oldData)
+    elif what == "devices":
+        form = update_device_form()
+        conn = get_db()
+        cur = conn.cursor()
+        cur.execute('SELECT * FROM devices WHERE device_token = %s', (id,))
+        result = cur.fetchall()
+        cur.close()
+        if not result:
+            return redirect('/DevicePage')
+        oldData = result[0]
+        if form.validate_on_submit():
+            type = form.type.data
+            version = form.version.data
+            author = form.author.data
+            location = form.location.data
+            conn = get_db()
+            cur = conn.cursor()
+            cur.execute("""
+                UPDATE devices
+                SET device_type = %s, device_version = %s, device_author = %s, device_location = %s
+                WHERE device_token = %s
+            """, (type, version, author, location, id))
+            conn.commit()
+            cur.close()
+            return redirect('/DevicePage')
+        return render_template('UpdateDevice.html', form = form, SH = SH, oldData = oldData)
+    elif what == "lessons":
+        form = update_lesson_form()
+        conn = get_db()
+        cur = conn.cursor()
+        cur.execute('SELECT * FROM lessons WHERE lesson_id = %s', (id,))
+        result = cur.fetchall()
+        cur.close()
+        if not result:
+            return redirect('/LessonPage')
+        oldData = result[0]
+        if form.validate_on_submit():
+            name = form.name.data
+            start = form.start.data
+            end = form.end.data
+            group = form.group.data
+            teacher = form.teacher.data
+            location = form.location.data
+            conn = get_db()
+            cur = conn.cursor()
+            cur.execute("""
+                UPDATE lessons
+                SET lesson_name = %s, lesson_start = %s, lesson_end = %s, lesson_group = %s, lesson_teacher = %s, lesson_location = %s
+                WHERE lesson_id = %s
+            """, (name, start, end, group, teacher, location, id))
+            conn.commit()
+            cur.close()
+            return redirect('/LessonPage')
+        return render_template('UpdateLesson.html', form = form, SH = SH, oldData = oldData)
+
+@app.route('/UpdateAccout/<int:id>')
+def updateAccout(id):
+    if not SH.isLogOn() or not SH.isAdmin():
+        return redirect('/login')
+    form = Create_Accout_form()
+    if form.validate_on_submit():
+        accName = form.name.data
+        accPass = form.password.data
+        accType = form.type.data
+        accPerson = form.personId.data
+        encrypassword = bcrypt.generate_password_hash(accPass)
+        conn = get_db()
+        cur = conn.cursor()
+        if accType == "Admin":
+            cur.execute("""
+                UPDATE accounts
+                SET account_name = %s, account_password = %s, account_isAdmin = %s
+                WHERE account_name = %s
+            """, (accName, encrypassword, True, accName))
+            conn.commit()
+        elif accType == "Student":
+            cur.execute("""
+                UPDATE accounts
+                SET account_name = %s, account_password = %s, student_id = %s
+                WHERE account_name = %s
+            """, (accName, encrypassword, accPerson, accName))
+            conn.commit()
+        elif accType == "Teacher":
+            cur.execute("""
+                UPDATE accounts
+                SET account_name = %s, account_password = %s, teacher_id = %s
+                WHERE account_name = %s
+            """, (accName, encrypassword, accPerson, accName))
+            conn.commit()
+        cur.close()
+        return redirect('/login')
+    return render_template('UpdateAccout.html', form = form, SH = SH)
+
+#========================some QOL function============================
+
+# xem profile
+# Profile: done
+# MyRollcall: done
+# MyLessons: MySubject.html
+# MyLessonsRollcall: MyLessonsRollcall.html
+@app.route('/Profile')
+def Profile():
+    if not SH.isLogOn():
+        return redirect('/login')
+    id = SH.getPersonId()
+    profileData = {}
+    conn = get_db()
+    cur = conn.cursor()
+    if SH.getType() == "Student":
+        cur.execute('SELECT student_name, student_birthday, student_class FROM students WHERE student_id = %s',(id,))
+        result = cur.fetchall()
+        if not result:
+            return redirect('/login')
+        row = result[0]
+        cur.close()
+        profileData['id'] = id
+        profileData['name'] = row[0]
+        profileData['birthday'] = row[1]
+        profileData['class'] = row[2]
+        return render_template('StudentProfile.html', profileData = profileData, SH = SH)
+    if SH.getType() == "Teacher":
+        cur.execute('SELECT teacher_name FROM teachers WHERE teacher_id = %s',(id,))
+        result = cur.fetchall()
+        if not result:
+            return redirect('/login')
+        row = result[0]
+        cur.close()
+        profileData['id'] = id
+        profileData['name'] = row[0]
+        return render_template('TeacherProfile.html', profileData = profileData, SH = SH)
+    if SH.getType() == "Admin":
+        return render_template('AdminProfile.html', SH = SH)
+    return redirect('/')
+        
+
+# dành cho học sinh xem kết quả điểm danh của mình
+@app.route('/MyRollcall')
+def MyRollcall():
+    if not SH.isLogOn():
+        return redirect('/login')
+    if SH.getType() == "Student":
+        id = SH.getPersonId()
+        profileData = {}
+        conn = get_db()
+        cur = conn.cursor()
+        cur.execute('SELECT student_name, student_birthday, student_class FROM students WHERE student_id = %s',(id,))
+        result = cur.fetchall()
+        if not result:
+            return redirect('/')
+        row = result[0]
+        profileData['id'] = id
+        profileData['name'] = row[0]
+        profileData['birthday'] = row[1]
+        profileData['class'] = row[2]
+        cur.execute("""
+            SELECT rollcall.rollcall_location, students.student_name, subjects.subject_name, lessons.lesson_name, rollcall.rollcall_time
+            FROM rollcall
+            JOIN students ON rollcall.rollcall_student = students.student_id
+            JOIN subjects ON rollcall.rollcall_subject = subjects.subject_id
+            JOIN lessons ON rollcall.rollcall_lesson = lessons.lesson_id
+            WHERE rollcall.rollcall_student = %s
+        """, (SH.getPersonId(),))
+        rows = cur.fetchall()
+        cur.close()
+        return render_template('StudentRollCall.html', rollcalls = rows, SH = SH, profileData = profileData)
+    return redirect('/')
+
+
+# dành cho giáo viên để quản lý sinh viên trong lớp mình chủ nhiệm
+@app.route('/MyLessons')
+def mylessons(id):
+    if not SH.isLogOn():
+        return redirect('/login')
+    if SH.getType() == "Teacher":
+        teacherId = SH.getPersonId()
+        conn = get_db()
+        cur = conn.cursor()
+        cur.execute("""
+            SELECT 
+                lessons.lesson_name, 
+                lessons.lesson_start, 
+                lessons.lesson_end, 
+                lesson_groups.group_name, 
+                subjects.subject_name, 
+                teachers.teacher_id, 
+                lessons.lesson_id
+            FROM lessons
+            JOIN teachers ON lessons.lesson_teacher = teachers.teacher_id
+            JOIN lesson_groups ON lessons.lesson_group = lesson_groups.group_id
+            JOIN subjects ON lesson_groups.group_subject = subjects.subject_id
+            WHERE lessons.lesson_teacher = %s
+        """, (teacherId,))
+        rows = cur.fetchall()
+        cur.close()
+        return render_template('MyLesson.html', lessons = rows, SH = SH)
+    return redirect('/')
+
+@app.route('/MyLessons/rollcall/<string:id>')
+def MyLessonsRollcall(id):
+    if not SH.isLogOn():
+        return redirect('/login')
+    if SH.getType() == "Teacher":
+        conn = get_db()
+        cur = conn.cursor()
+        cur.execute("""
+            SELECT rollcall.rollcall_location, students.student_name, subjects.subject_name, rollcall.rollcall_time, lessons.lesson_name
+            FROM rollcall
+            JOIN students ON rollcall.rollcall_student = students.student_id
+            JOIN subjects ON rollcall.rollcall_subject = subjects.subject_id
+            JOIN lessons ON rollcall.rollcall_lesson = lessons.lesson_id
+            WHERE rollcall.rollcall_lesson = %s
+        """, (id,))
+        rows = cur.fetchall()
+        cur.close()
+        return render_template('MyLessonsRollcall.html', rows = rows, SH = SH)
+    return redirect('/')
+    
+
+
+
+#=============================online rollcall=======================
+
+def generate_frames():
+    while True:
+        frame = camera.get_frame()
+        if frame is None:
+            break
+
+        yield (b'--frame\r\n'
+              b'Content-Type: image/jpeg\r\n\r\n' + frame + b'\r\n')
+        time.sleep(0.1)
+
+# điểm danh bằng webcam, chỉ dành cho giáo viên, cần có id thiết bị và cần biết buổi học cụ thể
+@app.route('/rollcallDevice/<string:teacherId>')
+def rollcallOnline(teacherId):
+    if not SH.isLogOn():
+        return redirect('/login')
+    if SH.getType() == "Teacher":
+        conn = get_db()
+        cur = conn.cursor()
+        cur.execute('SELECT device_token, device_type, device_version, device_location FROM devices WHERE device_author = %s',(teacherId,))
+        result = cur.fetchall()
+        if not result:
+            return redirect('/Profile')
+        data = result[0]
+
+        token = data[0]
+        type = data[1]
+        version = data[2]
+        location = data[3]
+
+        camera.start()
+        print('connect socket server')
+        camera.set_token(token,type,version,location)
+        print(f'set token:{token},{type},{version},{location}')
+        camera.connect_server()
+        print('connected')
+
+        return render_template('stream.html')
+    return redirect('/Profile')
+
+@app.route('/video_feed')
+def video_feed():
+    return Response(generate_frames(),
+                    mimetype='multipart/x-mixed-replace; boundary=frame')
+
+
+@app.route('/stop_stream', methods=['POST'])
+def stop_stream():
+    camera.stop()  # Dừng camera và đóng socket
+    return 'stopped'
+
+
+@app.route('/response')
+def get_response():
+    pack = camera.response.split(';')
+    if len(pack) < 2:
+        return jsonify({"response": "wrong response"})
+    command = pack[0]
+    value = pack[1].split(",")
+    if len(value) < 2:
+        return jsonify({"response": "wrong response"})
+    rep = value[0]
+    id = value[1]
+    acceptRep = ["successfullAtendence", "studentAlreadyArived", "studentShouldNotBeHereNow"]
+    if not command == "idfound" or not rep in acceptRep:
+        return jsonify({"response": "wrong response"})
+    match rep:
+        case "successfullAtendence":
+            res = f"new student arive: {id}"
+        case "studentAlreadyArived":
+            res = f"student {id} already arive"
+        case "studentShouldNotBeHereNow":
+            res = f"Student {id} is not on the list."
+        case _:
+            res = f"unknow respond for id: {id}"
+    return jsonify({"response": res})
+
+
+@app.route('/resignFace',methods = ['POST','GET'])
+def resignFace():
+    if not SH.isLogOn() or not SH.isAdmin():
+        return redirect('/login')
+    form = UploadForm()
+    if form.validate_on_submit():
+        print("hellooooo")
+        img_bytes = form.image.data.read()
+        studentId= form.id.data
+        print("hello")
+        communication.sendFace("","",studentId, img_bytes)
+        print("hi")
+        return redirect('/resignFace')
+    return render_template('FaceResign.html', form = form, SH = SH)
 #-------------------------------------------MAIN RUN -------------------------------------------
 
 if __name__ == "__main__":
-    app.run(debug = True, host = '0.0.0.0', port  = 5000) 
+    app.run(debug = True, host = serverIP, port  = 5002) 
 # host = '0.0.0.0', port = '5000'

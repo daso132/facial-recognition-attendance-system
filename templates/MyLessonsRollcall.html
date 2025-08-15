@@ -1,0 +1,31 @@
+{% extends 'base.html' %}
+
+{% block head %} 
+
+{% endblock %}
+
+{% block body %} 
+<h1>rollcall of a lesson</h1>
+<div class = "content"> 
+    <table>
+        <tr>
+            <th>location</th>
+            <th>student</th>
+            <th>subject</th>
+            <th>time</th>
+            <th>lesson</th>
+        </tr>
+        {% for row in rows %}
+            <tr>
+                <td>{{ row[0] }}</td>
+                <td>{{ row[1] }}</td>
+                <td>{{ row[2] }}</td>
+                <td>{{ row[3] }}</td>
+                <td>{{ row[4] }}</td>
+            </tr>
+        {% endfor %}
+    </table>
+    <br>
+</div>
+<br>
+{% endblock %}

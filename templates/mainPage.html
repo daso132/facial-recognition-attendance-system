@@ -1,12 +1,296 @@
 {% extends 'base.html' %}
-
 {% block head %} 
-
+<style>
+    /* CSS cho trang chủ */
+    .hero-section {
+        background: linear-gradient(135deg, #2c3e50, #3498db);
+        color: white;
+        padding: 80px 20px;
+        text-align: center;
+        border-radius: 10px;
+        margin: 30px auto;
+        max-width: 1200px;
+        box-shadow: 0 10px 30px rgba(0, 0, 0, 0.1);
+    }
+    
+    .hero-title {
+        font-size: 2.5rem;
+        margin-bottom: 20px;
+        font-weight: 700;
+    }
+    
+    .hero-subtitle {
+        font-size: 1.2rem;
+        max-width: 700px;
+        margin: 0 auto 30px;
+        opacity: 0.9;
+    }
+    
+    .features-container {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+        gap: 30px;
+        margin: 50px auto;
+        max-width: 1200px;
+        padding: 0 20px;
+    }
+    
+    .feature-card {
+        background: white;
+        border-radius: 10px;
+        padding: 30px;
+        box-shadow: 0 5px 15px rgba(0, 0, 0, 0.05);
+        transition: transform 0.3s ease, box-shadow 0.3s ease;
+        text-align: center;
+    }
+    
+    .feature-card:hover {
+        transform: translateY(-10px);
+        box-shadow: 0 15px 30px rgba(0, 0, 0, 0.1);
+    }
+    
+    .feature-icon {
+        font-size: 3rem;
+        color: #3498db;
+        margin-bottom: 20px;
+    }
+    
+    .feature-title {
+        font-size: 1.5rem;
+        margin-bottom: 15px;
+        color: #2c3e50;
+    }
+    
+    .feature-description {
+        color: #7f8c8d;
+        line-height: 1.6;
+    }
+    
+    .stats-container {
+        display: flex;
+        justify-content: space-around;
+        flex-wrap: wrap;
+        margin: 50px auto;
+        max-width: 1000px;
+        padding: 0 20px;
+    }
+    
+    .stat-item {
+        text-align: center;
+        padding: 20px;
+        min-width: 150px;
+    }
+    
+    .stat-number {
+        font-size: 2.5rem;
+        font-weight: 700;
+        color: #3498db;
+        margin-bottom: 10px;
+    }
+    
+    .stat-label {
+        font-size: 1rem;
+        color: #7f8c8d;
+        text-transform: uppercase;
+    }
+    
+    .cta-section {
+        background-color: #f8f9fa;
+        padding: 60px 20px;
+        text-align: center;
+        margin: 50px 0;
+    }
+    
+    .cta-title {
+        font-size: 2rem;
+        margin-bottom: 20px;
+        color: #2c3e50;
+    }
+    
+    .cta-description {
+        max-width: 700px;
+        margin: 0 auto 30px;
+        color: #7f8c8d;
+    }
+    
+    .btn-cta {
+        display: inline-block;
+        background-color: #3498db;
+        color: white;
+        padding: 12px 30px;
+        border-radius: 50px;
+        text-decoration: none;
+        font-weight: 600;
+        transition: all 0.3s ease;
+        box-shadow: 0 5px 15px rgba(52, 152, 219, 0.3);
+    }
+    
+    .btn-cta:hover {
+        background-color: #2980b9;
+        transform: translateY(-3px);
+        box-shadow: 0 8px 20px rgba(52, 152, 219, 0.4);
+    }
+    
+    .quick-links {
+        display: flex;
+        justify-content: center;
+        flex-wrap: wrap;
+        gap: 15px;
+        margin: 40px 0;
+    }
+    
+    .quick-link {
+        display: flex;
+        align-items: center;
+        background-color: white;
+        border: 1px solid #e1e8ed;
+        border-radius: 50px;
+        padding: 10px 20px;
+        text-decoration: none;
+        color: #2c3e50;
+        transition: all 0.3s ease;
+        box-shadow: 0 2px 5px rgba(0, 0, 0, 0.05);
+    }
+    
+    .quick-link:hover {
+        background-color: #f8f9fa;
+        border-color: #3498db;
+        color: #3498db;
+        transform: translateY(-3px);
+        box-shadow: 0 5px 15px rgba(0, 0, 0, 0.1);
+    }
+    
+    .quick-link i {
+        margin-right: 8px;
+    }
+    
+    @media (max-width: 768px) {
+        .hero-title {
+            font-size: 2rem;
+        }
+        
+        .hero-subtitle {
+            font-size: 1rem;
+        }
+        
+        .features-container {
+            grid-template-columns: 1fr;
+        }
+        
+        .stats-container {
+            flex-direction: column;
+            align-items: center;
+        }
+    }
+</style>
 {% endblock %}
 
-
-
 {% block body %} 
-<h1> Trang chủ </h1>
-<h5> </h5>
+<!-- Hero Section -->
+<section class="hero-section">
+    <h1 class="hero-title">Hệ Thống Quản Lý Lớp Học</h1>
+    <p class="hero-subtitle">Giải pháp toàn diện giúp bạn quản lý lớp học, giáo viên, học sinh và lịch học một cách hiệu quả</p>
+    
+    <div class="quick-links">
+        <a href="/TeacherPage" class="quick-link">
+            <i class="fas fa-chalkboard-teacher"></i>
+            Quản lý giáo viên
+        </a>
+        <a href="/StudentPage" class="quick-link">
+            <i class="fas fa-user-graduate"></i>
+            Quản lý học sinh
+        </a>
+        <a href="/ClassPage" class="quick-link">
+            <i class="fas fa-door-open"></i>
+            Quản lý lớp học
+        </a>
+        <a href="/LessonPage" class="quick-link">
+            <i class="fas fa-book-open"></i>
+            Quản lý bài giảng
+        </a>
+    </div>
+</section>
+
+<!-- Stats Section -->
+<section class="stats-container">
+    <div class="stat-item">
+        <div class="stat-number">50+</div>
+        <div class="stat-label">Giáo viên</div>
+    </div>
+    <div class="stat-item">
+        <div class="stat-number">1200+</div>
+        <div class="stat-label">Học sinh</div>
+    </div>
+    <div class="stat-item">
+        <div class="stat-number">45</div>
+        <div class="stat-label">Lớp học</div>
+    </div>
+    <div class="stat-item">
+        <div class="stat-number">30+</div>
+        <div class="stat-label">Môn học</div>
+    </div>
+</section>
+
+<!-- Features Section -->
+<section class="features-container">
+    <div class="feature-card">
+        <div class="feature-icon">
+            <i class="fas fa-user-check"></i>
+        </div>
+        <h3 class="feature-title">Điểm danh thông minh</h3>
+        <p class="feature-description">Hệ thống điểm danh tự động giúp tiết kiệm thời gian và giảm thiểu sai sót trong quản lý học sinh.</p>
+    </div>
+    
+    <div class="feature-card">
+        <div class="feature-icon">
+            <i class="fas fa-calendar-alt"></i>
+        </div>
+        <h3 class="feature-title">Lịch học linh hoạt</h3>
+        <p class="feature-description">Quản lý lịch học, phòng học và giáo viên một cách hiệu quả với giao diện trực quan.</p>
+    </div>
+    
+    <div class="feature-card">
+        <div class="feature-icon">
+            <i class="fas fa-chart-line"></i>
+        </div>
+        <h3 class="feature-title">Báo cáo chi tiết</h3>
+        <p class="feature-description">Cung cấp báo cáo thống kê về tình hình học tập, điểm danh và hiệu quả giảng dạy.</p>
+    </div>
+    
+    <div class="feature-card">
+        <div class="feature-icon">
+            <i class="fas fa-mobile-alt"></i>
+        </div>
+        <h3 class="feature-title">Truy cập mọi lúc mọi nơi</h3>
+        <p class="feature-description">Hệ thống tương thích với mọi thiết bị, giúp bạn quản lý lớp học từ bất cứ đâu.</p>
+    </div>
+    
+    <div class="feature-card">
+        <div class="feature-icon">
+            <i class="fas fa-shield-alt"></i>
+        </div>
+        <h3 class="feature-title">Bảo mật cao</h3>
+        <p class="feature-description">Dữ liệu được bảo vệ với nhiều lớp bảo mật, đảm bảo thông tin luôn an toàn.</p>
+    </div>
+    
+    <div class="feature-card">
+        <div class="feature-icon">
+            <i class="fas fa-users"></i>
+        </div>
+        <h3 class="feature-title">Quản lý đa người dùng</h3>
+        <p class="feature-description">Hỗ trợ nhiều vai trò người dùng với quyền truy cập được tùy chỉnh theo nhu cầu.</p>
+    </div>
+</section>
+
+<!-- CTA Section -->
+<section class="cta-section">
+    <h2 class="cta-title">Sẵn sàng nâng cao hiệu quả quản lý?</h2>
+    <p class="cta-description">Khám phá ngay các tính năng của hệ thống và bắt đầu hành trình quản lý lớp học thông minh của bạn.</p>
+    
+    {% if not SH.isLogOn() %}
+    <a href="/login" class="btn-cta">Đăng nhập ngay</a>
+    {% else %}
+    <a href="/Profile" class="btn-cta">Đến bảng điều khiển</a>
+    {% endif %}
+</section>
 {% endblock %}

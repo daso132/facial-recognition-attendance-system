@@ -1,25 +1,360 @@
 {% extends 'base.html' %}
+{% block head %} 
+<style>
+    /* CSS cho trang đăng ký */
+    body {
+        background: linear-gradient(135deg, #2c3e50, #3498db);
+        min-height: 100vh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    }
+    
+    .register-container {
+        width: 100%;
+        max-width: 500px;
+        padding: 30px;
+        background-color: white;
+        border-radius: 10px;
+        box-shadow: 0 15px 30px rgba(0, 0, 0, 0.2);
+        animation: fadeIn 0.5s ease-in-out;
+    }
+    
+    @keyframes fadeIn {
+        from { opacity: 0; transform: translateY(-20px); }
+        to { opacity: 1; transform: translateY(0); }
+    }
+    
+    .register-header {
+        text-align: center;
+        margin-bottom: 30px;
+    }
+    
+    .register-header h1 {
+        color: #2c3e50;
+        font-size: 28px;
+        margin-bottom: 10px;
+    }
+    
+    .register-header p {
+        color: #7f8c8d;
+        font-size: 16px;
+    }
+    
+    .register-form {
+        margin-bottom: 20px;
+    }
+    
+    .form-group {
+        margin-bottom: 20px;
+        position: relative;
+    }
+    
+    .form-group label {
+        display: block;
+        margin-bottom: 8px;
+        color: #2c3e50;
+        font-weight: 500;
+    }
+    
+    .form-control {
+        width: 100%;
+        padding: 12px 15px;
+        border: 1px solid #ddd;
+        border-radius: 6px;
+        font-size: 16px;
+        transition: all 0.3s ease;
+    }
+    
+    .form-control:focus {
+        outline: none;
+        border-color: #3498db;
+        box-shadow: 0 0 0 3px rgba(52, 152, 219, 0.2);
+    }
+    
+    .form-group i {
+        position: absolute;
+        right: 15px;
+        top: 43px;
+        color: #7f8c8d;
+    }
+    
+    .form-select {
+        width: 100%;
+        padding: 12px 15px;
+        border: 1px solid #ddd;
+        border-radius: 6px;
+        font-size: 16px;
+        background-color: white;
+        transition: all 0.3s ease;
+        cursor: pointer;
+    }
+    
+    .form-select:focus {
+        outline: none;
+        border-color: #3498db;
+        box-shadow: 0 0 0 3px rgba(52, 152, 219, 0.2);
+    }
+    
+    .btn-register {
+        width: 100%;
+        padding: 12px;
+        background-color: #2ecc71;
+        color: white;
+        border: none;
+        border-radius: 6px;
+        font-size: 16px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: all 0.3s ease;
+        margin-top: 10px;
+    }
+    
+    .btn-register:hover {
+        background-color: #27ae60;
+        transform: translateY(-2px);
+        box-shadow: 0 5px 15px rgba(46, 204, 113, 0.3);
+    }
+    
+    .form-footer {
+        text-align: center;
+        margin-top: 20px;
+        padding-top: 20px;
+        border-top: 1px solid #eee;
+    }
+    
+    .form-footer a {
+        color: #3498db;
+        text-decoration: none;
+        font-weight: 500;
+        transition: color 0.3s ease;
+    }
+    
+    .form-footer a:hover {
+        color: #2980b9;
+        text-decoration: underline;
+    }
+    
+    .error-list {
+        background-color: #f8d7da;
+        color: #721c24;
+        padding: 10px 15px;
+        border-radius: 6px;
+        margin-bottom: 20px;
+        border-left: 4px solid #dc3545;
+        list-style-type: none;
+    }
+    
+    .error-list li {
+        margin-bottom: 5px;
+    }
+    
+    .error-list li:last-child {
+        margin-bottom: 0;
+    }
+    
+    .password-strength {
+        height: 5px;
+        border-radius: 3px;
+        margin-top: 8px;
+        transition: all 0.3s ease;
+    }
+    
+    .strength-weak {
+        background-color: #e74c3c;
+        width: 33.33%;
+    }
+    
+    .strength-medium {
+        background-color: #f39c12;
+        width: 66.66%;
+    }
+    
+    .strength-strong {
+        background-color: #2ecc71;
+        width: 100%;
+    }
+    
+    .password-match {
+        font-size: 14px;
+        margin-top: 5px;
+        display: none;
+    }
+    
+    .match-success {
+        color: #2ecc71;
+    }
+    
+    .match-error {
+        color: #e74c3c;
+    }
+    
+    /* Ẩn thanh điều hướng trên trang đăng ký */
+    .navbar {
+        display: none;
+    }
+    
+    @media (max-width: 480px) {
+        .register-container {
+            margin: 20px;
+            padding: 20px;
+        }
+    }
+</style>
+{% endblock %}
 
 {% block body %} 
+<div class="register-container">
+    <div class="register-header">
+        <h1>Đăng ký tài khoản</h1>
+        <p>Vui lòng điền đầy đủ thông tin bên dưới</p>
+    </div>
+    
+    {% if form.name.errors or form.password.errors or form.personId.errors %}
+    <ul class="error-list">
+        {% if form.name.errors %}
+            {% for error in form.name.errors %}
+                <li><i class="fas fa-exclamation-circle"></i> {{ error }}</li>
+            {% endfor %}
+        {% endif %}
+        {% if form.password.errors %}
+            {% for error in form.password.errors %}
+                <li><i class="fas fa-exclamation-circle"></i> {{ error }}</li>
+            {% endfor %}
+        {% endif %}
+        {% if form.personId.errors %}
+            {% for error in form.personId.errors %}
+                <li><i class="fas fa-exclamation-circle"></i> {{ error }}</li>
+            {% endfor %}
+        {% endif %}
+    </ul>
+    {% endif %}
+    
+    <form method="POST" action="" class="register-form" id="register-form">
+        {{form.hidden_tag()}}
+        
+        <div class="form-group">
+            <label for="name">Tên đăng nhập</label>
+            {{form.name(class="form-control", placeholder="Nhập tên đăng nhập")}}
+            <i class="fas fa-user"></i>
+        </div>
+        
+        <div class="form-group">
+            <label for="password">Mật khẩu</label>
+            {{form.password(class="form-control", placeholder="Nhập mật khẩu", id="password")}}
+            <i class="fas fa-lock"></i>
+            <div class="password-strength" id="password-strength"></div>
+        </div>
+        
+        <div class="form-group">
+            <label for="retypePassword">Xác nhận mật khẩu</label>
+            {{form.retypePassword(class="form-control", placeholder="Nhập lại mật khẩu", id="retypePassword")}}
+            <i class="fas fa-lock"></i>
+            <div class="password-match" id="password-match"></div>
+        </div>
+        
+        <div class="form-group">
+            <label for="type">Loại tài khoản</label>
+            {{form.type(class="form-select")}}
+            <i class="fas fa-user-tag"></i>
+        </div>
+        
+        <div class="form-group">
+            <label for="personId">Mã số cá nhân</label>
+            {{form.personId(class="form-control", placeholder="Nhập mã số cá nhân")}}
+            <i class="fas fa-id-card"></i>
+        </div>
+        
+        {{form.submit(class="btn-register")}}
+    </form>
+    
+    <div class="form-footer">
+        <p>Bạn đã có tài khoản? <a href="/login">Đăng nhập ngay</a></p>
+    </div>
+</div>
 
-<h1>REGISTER PAGE</h1>
-<form method="POST" action="">
-    {{form.hidden_tag()}}
-    {{form.name}}
-    {{form.passworld}}
-    {{form.retypePassworld}}
-    {{form.submit}}
-</form>
-<ul class="error">
-{% if form.name.errors %}
-    {% for error in form.name.errors %}
-        <li>{{ error }}</li>
-    {% endfor %}
-{% endif %}
-{% if form.passworld.errors %}
-    {% for error in form.passworld.errors %}
-        <li>{{ error }}</li>
-    {% endfor %}
-{% endif %}
-</ul>
+<script>
+    // Kiểm tra độ mạnh mật khẩu
+    const passwordInput = document.getElementById('password');
+    const passwordStrength = document.getElementById('password-strength');
+    
+    passwordInput.addEventListener('input', function() {
+        const password = this.value;
+        let strength = 0;
+        
+        if (password.length >= 8) strength += 1;
+        if (password.match(/[a-z]+/)) strength += 1;
+        if (password.match(/[A-Z]+/)) strength += 1;
+        if (password.match(/[0-9]+/)) strength += 1;
+        if (password.match(/[$@#&!]+/)) strength += 1;
+        
+        passwordStrength.className = 'password-strength';
+        
+        if (password.length === 0) {
+            passwordStrength.style.width = '0';
+        } else if (strength <= 2) {
+            passwordStrength.classList.add('strength-weak');
+        } else if (strength === 3 || strength === 4) {
+            passwordStrength.classList.add('strength-medium');
+        } else {
+            passwordStrength.classList.add('strength-strong');
+        }
+    });
+    
+    // Kiểm tra mật khẩu khớp
+    const retypePasswordInput = document.getElementById('retypePassword');
+    const passwordMatch = document.getElementById('password-match');
+    
+    function checkPasswordMatch() {
+        if (retypePasswordInput.value === '') {
+            passwordMatch.style.display = 'none';
+        } else if (passwordInput.value === retypePasswordInput.value) {
+            passwordMatch.textContent = 'Mật khẩu khớp';
+            passwordMatch.className = 'password-match match-success';
+            passwordMatch.style.display = 'block';
+        } else {
+            passwordMatch.textContent = 'Mật khẩu không khớp';
+            passwordMatch.className = 'password-match match-error';
+            passwordMatch.style.display = 'block';
+        }
+    }
+    
+    passwordInput.addEventListener('input', checkPasswordMatch);
+    retypePasswordInput.addEventListener('input', checkPasswordMatch);
+    
+    // Xử lý form đăng ký
+    document.getElementById('register-form').addEventListener('submit', function(e) {
+        const username = document.getElementById('name').value;
+        const password = document.getElementById('password').value;
+        const retypePassword = document.getElementById('retypePassword').value;
+        const personId = document.getElementById('personId').value;
+        
+        // Kiểm tra đơn giản trước khi gửi
+        if (!username || !password || !retypePassword || !personId) {
+            e.preventDefault();
+            alert('Vui lòng nhập đầy đủ thông tin!');
+            return false;
+        }
+        
+        if (password !== retypePassword) {
+            e.preventDefault();
+            alert('Mật khẩu và xác nhận mật khẩu không khớp!');
+            return false;
+        }
+        
+        // Hiển thị trạng thái đang xử lý
+        const submitBtn = document.querySelector('.btn-register');
+        const originalText = submitBtn.textContent;
+        submitBtn.textContent = 'Đang xử lý...';
+        submitBtn.disabled = true;
+        
+        // Giả lập xử lý (trong thực tế, form sẽ được gửi đến server)
+        setTimeout(() => {
+            // Reset nút nếu có lỗi
+            submitBtn.textContent = originalText;
+            submitBtn.disabled = false;
+        }, 3000);
+    });
+</script>
 {% endblock %}

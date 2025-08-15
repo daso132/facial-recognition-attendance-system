@@ -1,0 +1,130 @@
+{% extends 'base.html' %}
+{% block head %} 
+<style>
+    .content {
+        margin: 20px;
+        padding: 20px;
+        background-color: white;
+        border-radius: 8px;
+        box-shadow: 0 2px 10px rgba(0, 0, 0, 0.05);
+    }
+    
+    h1 {
+        color: #2c3e50;
+        margin-bottom: 20px;
+        padding-bottom: 10px;
+        border-bottom: 1px solid #e0e0e0;
+        display: flex;
+        align-items: center;
+    }
+    
+    h1 i {
+        margin-right: 10px;
+        color: #3498db;
+    }
+    
+    table {
+        width: 100%;
+        border-collapse: collapse;
+        margin-top: 20px;
+    }
+    
+    th, td {
+        padding: 12px 15px;
+        text-align: left;
+        border-bottom: 1px solid #e0e0e0;
+    }
+    
+    th {
+        background-color: #2c3e50;
+        color: white;
+        font-weight: 600;
+    }
+    
+    tr:nth-child(even) {
+        background-color: #f8f9fa;
+    }
+    
+    tr:hover {
+        background-color: #f1f1f1;
+    }
+    
+    /* Responsive table */
+    @media (max-width: 768px) {
+        table {
+            display: block;
+            overflow-x: auto;
+        }
+    }
+    
+    /* Student-specific styles */
+    .student-info {
+        display: flex;
+        align-items: center;
+        margin-bottom: 20px;
+        padding: 15px;
+        background-color: #f8f9fa;
+        border-radius: 8px;
+        border-left: 4px solid #3498db;
+    }
+    
+    .student-avatar {
+        width: 50px;
+        height: 50px;
+        border-radius: 50%;
+        background-color: #3498db;
+        color: white;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 20px;
+        margin-right: 15px;
+    }
+    
+    .student-details h3 {
+        margin: 0;
+        color: #2c3e50;
+    }
+    
+    .student-details p {
+        margin: 5px 0 0;
+        color: #7f8c8d;
+    }
+</style>
+{% endblock %}
+{% block body %} 
+<div class="content"> 
+    <h1><i class="fas fa-user-graduate"></i> Student Rollcall</h1>
+    
+    <div class="student-info">
+        <div class="student-avatar">
+            <i class="fas fa-user"></i>
+        </div>
+        <div class="student-details">
+            <h3>{{ profileData['name'] }}</h3>
+            <p>Student ID: {{ profileData['id'] }}</p>
+        </div>
+    </div>
+    
+    <table>
+        <tr>
+            <th>location</th>
+            <th>Name</th>
+            <th>subject</th>
+            <th>lesson</th>
+            <th>time</th>
+        </tr>
+        {% for rollcall in rollcalls %}
+            <tr>
+                <td>{{ rollcall[0] }}</td>
+                <td>{{ rollcall[1] }}</td>
+                <td>{{ rollcall[2] }}</td>
+                <td>{{ rollcall[3] }}</td>
+                <td>{{ rollcall[4] }}</td>
+            </tr>
+        {% endfor %}
+    </table>
+    <br>
+</div>
+<br>
+{% endblock %}

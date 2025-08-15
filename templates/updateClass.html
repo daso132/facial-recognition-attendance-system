@@ -1,24 +1,272 @@
+
 {% extends 'base.html' %}
+{% block head %} 
+<style>
+    /* CSS cho trang cập nhật môn học */
+    .page-container {
+        max-width: 800px;
+        margin: 40px auto;
+        padding: 0 20px;
+    }
+    
+    .page-header {
+        text-align: center;
+        margin-bottom: 40px;
+    }
+    
+    .page-title {
+        font-size: 2rem;
+        color: #2c3e50;
+        margin-bottom: 10px;
+    }
+    
+    .page-subtitle {
+        color: #7f8c8d;
+        font-size: 1.1rem;
+    }
+    
+    .form-container {
+        background: white;
+        border-radius: 10px;
+        box-shadow: 0 5px 15px rgba(0, 0, 0, 0.05);
+        padding: 30px;
+    }
+    
+    .form-group {
+        margin-bottom: 25px;
+    }
+    
+    .form-group label {
+        display: block;
+        margin-bottom: 8px;
+        color: #2c3e50;
+        font-weight: 500;
+        font-size: 1rem;
+    }
+    
+    .form-control {
+        width: 100%;
+        padding: 12px 15px;
+        border: 1px solid #ddd;
+        border-radius: 6px;
+        font-size: 16px;
+        transition: all 0.3s ease;
+    }
+    
+    .form-control:focus {
+        outline: none;
+        border-color: #3498db;
+        box-shadow: 0 0 0 3px rgba(52, 152, 219, 0.2);
+    }
+    
+    .form-control:disabled {
+        background-color: #f8f9fa;
+        cursor: not-allowed;
+    }
+    
+    .form-actions {
+        display: flex;
+        justify-content: space-between;
+        margin-top: 30px;
+        gap: 15px;
+    }
+    
+    .btn {
+        padding: 12px 24px;
+        border: none;
+        border-radius: 6px;
+        font-weight: 500;
+        cursor: pointer;
+        transition: all 0.3s ease;
+        text-decoration: none;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 16px;
+    }
+    
+    .btn i {
+        margin-right: 8px;
+    }
+    
+    .btn-primary {
+        background-color: #3498db;
+        color: white;
+    }
+    
+    .btn-primary:hover {
+        background-color: #2980b9;
+        transform: translateY(-2px);
+    }
+    
+    .btn-secondary {
+        background-color: #95a5a6;
+        color: white;
+    }
+    
+    .btn-secondary:hover {
+        background-color: #7f8c8d;
+        transform: translateY(-2px);
+    }
+    
+    .error-list {
+        background-color: #f8d7da;
+        color: #721c24;
+        padding: 15px;
+        border-radius: 6px;
+        margin-bottom: 20px;
+        border-left: 4px solid #dc3545;
+        list-style-type: none;
+    }
+    
+    .error-list li {
+        margin-bottom: 8px;
+        display: flex;
+        align-items: center;
+    }
+    
+    .error-list li:last-child {
+        margin-bottom: 0;
+    }
+    
+    .error-list li i {
+        margin-right: 10px;
+        color: #dc3545;
+    }
+    
+    .success-message {
+        background-color: #d4edda;
+        color: #155724;
+        padding: 15px;
+        border-radius: 6px;
+        margin-bottom: 20px;
+        border-left: 4px solid #28a745;
+        display: none;
+    }
+    
+    .form-info {
+        background-color: #e8f4fc;
+        border-left: 4px solid #3498db;
+        padding: 15px;
+        border-radius: 6px;
+        margin-bottom: 25px;
+    }
+    
+    .form-info p {
+        margin: 0;
+        color: #2c3e50;
+    }
+    
+    @media (max-width: 768px) {
+        .form-actions {
+            flex-direction: column;
+        }
+        
+        .btn {
+            width: 100%;
+        }
+    }
+</style>
+{% endblock %}
 
 {% block body %} 
+<div class="page-container">
+    <div class="page-header">
+        <h1 class="page-title">Cập nhật thông tin lớp học</h1>
+        <p class="page-subtitle">Chỉnh sửa thông tin lớp học trong hệ thống</p>
+    </div>
+    
+    <div class="form-container">
+        <div class="form-info">
+            <p><i class="fas fa-info-circle"></i> ID lớp học không thể thay đổi. Đây là định danh duy nhất của lớp học trong hệ thống.</p>
+        </div>
+        
+        {% if form.id.errors or form.name.errors %}
+        <ul class="error-list">
+            {% if form.id.errors %}
+                {% for error in form.id.errors %}
+                    <li><i class="fas fa-exclamation-circle"></i> {{ error }}</li>
+                {% endfor %}
+            {% endif %}
+            {% if form.name.errors %}
+                {% for error in form.name.errors %}
+                    <li><i class="fas fa-exclamation-circle"></i> {{ error }}</li>
+                {% endfor %}
+            {% endif %}
+            {% if form.teacher.errors %}
+                {% for error in form.teacher.errors %}
+                    <li><i class="fas fa-exclamation-circle"></i> {{ error }}</li>
+                {% endfor %}
+            {% endif %}
+        </ul>
+        {% endif %}
+        
+        <div class="success-message" id="success-message">
+            <i class="fas fa-check-circle"></i> Cập nhật thông tin lớp học thành công!
+        </div>
+        
+        <form method="POST" action="" id="update-form">
+            {{form.hidden_tag()}}
+            
+            <div class="form-group">
+                <label for="id">ID lớp</label>
+                {{form.id(class="form-control", disabled="disabled", value=oldData[0])}}
+            </div>
+            
+            <div class="form-group">
+                <label for="name">Tên lớp </label>
+                {{form.name(class="form-control", placeholder="Nhập tên lớp học", value=oldData[1])}}
+            </div>
 
-<h1>STUDENT CREATER PAGE</h1>
-<form method="POST" action="">
-    {{form.hidden_tag()}}
-    {{form.name(value=class_to_update.name)}}
-    {{form.teacher(value=class_to_update.teacherId)}}
-    {{form.submit(value = "Complete" )}}
-</form>
-<ul class="error">
-{% if form.name.errors %}
-    {% for error in form.name.errors %}
-        <li>{{ error }}</li>
-    {% endfor %}
-{% endif %}
-{% if form.teacher.errors %}
-    {% for error in form.teacher.errors %}
-        <li>{{ error }}</li>
-    {% endfor %}
-{% endif %}
-</ul>
+            <div class="form-group">
+                <label for="name">id giáo viên </label>
+                {{form.teacher(class="form-control", placeholder="Nhập id giáo viên chủ nhiệm", value=oldData[2])}}
+            </div>
+            
+            <div class="form-actions">
+                <a href="/ClassPage" class="btn btn-secondary">
+                    <i class="fas fa-arrow-left"></i>
+                    Quay lại
+                </a>
+                {{form.submit(class="btn btn-primary")}}
+            </div>
+        </form>
+    </div>
+</div>
+
+<script>
+    // Xử lý form cập nhật
+    document.getElementById('update-form').addEventListener('submit', function(e) {
+        const nameInput = document.getElementById('name');
+        
+        // Kiểm tra đơn giản trước khi gửi
+        if (!nameInput.value.trim()) {
+            e.preventDefault();
+            alert('Vui lòng nhập tên môn học!');
+            nameInput.focus();
+            return false;
+        }
+        
+        // Hiển thị trạng thái đang xử lý
+        const submitBtn = document.querySelector('.btn-primary');
+        const originalText = submitBtn.innerHTML;
+        submitBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Đang cập nhật...';
+        submitBtn.disabled = true;
+        
+        // Giả lập xử lý (trong thực tế, form sẽ được gửi đến server)
+        setTimeout(() => {
+            // Reset nút nếu có lỗi
+            submitBtn.innerHTML = originalText;
+            submitBtn.disabled = false;
+        }, 3000);
+    });
+    
+    // Ẩn thông báo lỗi khi người dùng bắt đầu nhập lại
+    document.getElementById('name').addEventListener('input', function() {
+        const errorList = document.querySelector('.error-list');
+        if (errorList) {
+            errorList.style.display = 'none';
+        }
+    });
+</script>
 {% endblock %}

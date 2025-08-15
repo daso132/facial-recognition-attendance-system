@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Video Stream</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #1a2a6c, #b21f1f, #fdbb2d);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 20px;
+            color: #fff;
+        }
+
+        .header {
+            text-align: center;
+            margin-bottom: 30px;
+        }
+
+        .header h1 {
+            font-size: 2.5rem;
+            margin-bottom: 10px;
+            text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.3);
+        }
+
+        .header p {
+            font-size: 1.1rem;
+            opacity: 0.9;
+        }
+
+        .video-container {
+            background: rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(10px);
+            border-radius: 20px;
+            padding: 20px;
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.2);
+            max-width: 800px;
+            width: 100%;
+        }
+
+        .video-wrapper {
+            position: relative;
+            width: 100%;
+            display: flex;
+            justify-content: center;
+            margin-bottom: 20px;
+        }
+
+        #video-feed {
+            width: 100%;
+            max-width: 640px;
+            height: auto;
+            border-radius: 15px;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.2);
+            background: #000;
+            aspect-ratio: 4/3;
+            object-fit: cover;
+        }
+
+        .video-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: rgba(0, 0, 0, 0.6);
+            border-radius: 15px;
+            opacity: 0;
+            transition: opacity 0.3s;
+        }
+
+        .video-wrapper:hover .video-overlay {
+            opacity: 1;
+        }
+
+        .status-indicator {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin-bottom: 15px;
+        }
+
+        .status-dot {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            background-color: #4CAF50;
+            margin-right: 8px;
+            animation: pulse 2s infinite;
+        }
+
+        @keyframes pulse {
+            0% {
+                box-shadow: 0 0 0 0 rgba(76, 175, 80, 0.7);
+            }
+            70% {
+                box-shadow: 0 0 0 10px rgba(76, 175, 80, 0);
+            }
+            100% {
+                box-shadow: 0 0 0 0 rgba(76, 175, 80, 0);
+            }
+        }
+
+        .controls {
+            display: flex;
+            justify-content: center;
+            gap: 15px;
+            margin-bottom: 20px;
+        }
+
+        .btn {
+            background: rgba(255, 255, 255, 0.2);
+            border: 1px solid rgba(255, 255, 255, 0.3);
+            color: white;
+            padding: 10px 20px;
+            border-radius: 50px;
+            cursor: pointer;
+            font-size: 1rem;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            transition: all 0.3s ease;
+        }
+
+        .btn:hover {
+            background: rgba(255, 255, 255, 0.3);
+            transform: translateY(-3px);
+        }
+
+        .btn-stop {
+            background: rgba(244, 67, 54, 0.3);
+            border: 1px solid rgba(244, 67, 54, 0.5);
+        }
+
+        .btn-stop:hover {
+            background: rgba(244, 67, 54, 0.5);
+        }
+
+        .response-container {
+            background: rgba(0, 0, 0, 0.2);
+            border-radius: 15px;
+            padding: 15px;
+            min-height: 60px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        #response {
+            font-size: 18px;
+            color: #4CAF50;
+            text-align: center;
+            word-wrap: break-word;
+        }
+
+        .loading {
+            display: inline-block;
+            width: 20px;
+            height: 20px;
+            border: 3px solid rgba(255, 255, 255, 0.3);
+            border-radius: 50%;
+            border-top-color: #4CAF50;
+            animation: spin 1s ease-in-out infinite;
+        }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+
+        .error {
+            color: #f44336;
+        }
+
+        @media (max-width: 768px) {
+            .header h1 {
+                font-size: 2rem;
+            }
+            
+            .video-container {
+                padding: 15px;
+            }
+            
+            .controls {
+                flex-wrap: wrap;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>Video Streaming từ Webcam</h1>
+        <p>Truyền phát video trực tiếp từ webcam của bạn</p>
+    </div>
+
+    <div class="video-container">
+        <div class="status-indicator">
+            <div class="status-dot"></div>
+            <span>Đang phát trực tiếp</span>
+        </div>
+
+        <div class="video-wrapper">
+            <img id="video-feed" src="{{ url_for('video_feed') }}" alt="Video Stream">
+            <div class="video-overlay">
+                <div class="loading"></div>
+            </div>
+        </div>
+
+        <div class="controls">
+            <button id="startBtn" class="btn" style="display: none;">
+                <i class="fas fa-play"></i> Bắt đầu
+            </button>
+            <button id="stopBtn" class="btn btn-stop">
+                <i class="fas fa-stop"></i> Dừng
+            </button>
+            <button id="refreshBtn" class="btn">
+                <i class="fas fa-sync-alt"></i> Làm mới
+            </button>
+        </div>
+
+        <div class="response-container">
+            <div id="response">
+                <span class="loading"></span> Đang kết nối...
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Gửi yêu cầu dừng camera khi người dùng đóng trang
+        window.addEventListener('beforeunload', function () {
+            navigator.sendBeacon('/stop_stream');
+        });
+
+        // Cập nhật phản hồi
+        async function fetchResponse() {
+            try {
+                const res = await fetch('/response');
+                const data = await res.json();
+                document.getElementById('response').innerText = data.response;
+                document.getElementById('response').classList.remove('error');
+            } catch (e) {
+                document.getElementById('response').innerText = "Lỗi khi lấy phản hồi";
+                document.getElementById('response').classList.add('error');
+            }
+        }
+
+        // Thiết lập interval để cập nhật phản hồi
+        setInterval(fetchResponse, 100);
+
+        // Xử lý các nút điều khiển
+        document.getElementById('stopBtn').addEventListener('click', function() {
+            fetch('/stop_stream', { method: 'POST' })
+                .then(() => {
+                    document.getElementById('video-feed').src = '';
+                    document.querySelector('.status-indicator span').textContent = 'Đã dừng';
+                    document.querySelector('.status-dot').style.backgroundColor = '#f44336';
+                })
+                .catch(error => {
+                    console.error('Lỗi khi dừng stream:', error);
+                });
+        });
+
+        document.getElementById('refreshBtn').addEventListener('click', function() {
+            const videoFeed = document.getElementById('video-feed');
+            const currentSrc = videoFeed.src;
+            videoFeed.src = '';
+            setTimeout(() => {
+                videoFeed.src = currentSrc;
+                document.querySelector('.status-indicator span').textContent = 'Đang phát trực tiếp';
+                document.querySelector('.status-dot').style.backgroundColor = '#4CAF50';
+            }, 100);
+        });
+
+        // Ẩn overlay khi video đã tải
+        document.getElementById('video-feed').addEventListener('load', function() {
+            document.querySelector('.video-overlay').style.opacity = '0';
+        });
+    </script>
+</body>
+</html>

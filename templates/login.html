@@ -1,14 +1,232 @@
 {% extends 'base.html' %}
 {% block head %} 
-
+<style>
+    /* CSS cho trang đăng nhập */
+    body {
+        background: linear-gradient(135deg, #2c3e50, #3498db);
+        min-height: 100vh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    }
+    
+    .login-container {
+        width: 100%;
+        max-width: 400px;
+        padding: 30px;
+        background-color: white;
+        border-radius: 10px;
+        box-shadow: 0 15px 30px rgba(0, 0, 0, 0.2);
+        animation: fadeIn 0.5s ease-in-out;
+    }
+    
+    @keyframes fadeIn {
+        from { opacity: 0; transform: translateY(-20px); }
+        to { opacity: 1; transform: translateY(0); }
+    }
+    
+    .login-header {
+        text-align: center;
+        margin-bottom: 30px;
+    }
+    
+    .login-header h1 {
+        color: #2c3e50;
+        font-size: 28px;
+        margin-bottom: 10px;
+    }
+    
+    .login-header p {
+        color: #7f8c8d;
+        font-size: 16px;
+    }
+    
+    .login-form {
+        margin-bottom: 20px;
+    }
+    
+    .form-group {
+        margin-bottom: 20px;
+        position: relative;
+    }
+    
+    .form-group label {
+        display: block;
+        margin-bottom: 8px;
+        color: #2c3e50;
+        font-weight: 500;
+    }
+    
+    .form-control {
+        width: 100%;
+        padding: 12px 15px;
+        border: 1px solid #ddd;
+        border-radius: 6px;
+        font-size: 16px;
+        transition: all 0.3s ease;
+    }
+    
+    .form-control:focus {
+        outline: none;
+        border-color: #3498db;
+        box-shadow: 0 0 0 3px rgba(52, 152, 219, 0.2);
+    }
+    
+    .form-group i {
+        position: absolute;
+        right: 15px;
+        top: 43px;
+        color: #7f8c8d;
+    }
+    
+    .btn-login {
+        width: 100%;
+        padding: 12px;
+        background-color: #3498db;
+        color: white;
+        border: none;
+        border-radius: 6px;
+        font-size: 16px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: all 0.3s ease;
+        margin-top: 10px;
+    }
+    
+    .btn-login:hover {
+        background-color: #2980b9;
+        transform: translateY(-2px);
+        box-shadow: 0 5px 15px rgba(52, 152, 219, 0.3);
+    }
+    
+    .form-footer {
+        text-align: center;
+        margin-top: 20px;
+        padding-top: 20px;
+        border-top: 1px solid #eee;
+    }
+    
+    .form-footer a {
+        color: #3498db;
+        text-decoration: none;
+        font-weight: 500;
+        transition: color 0.3s ease;
+    }
+    
+    .form-footer a:hover {
+        color: #2980b9;
+        text-decoration: underline;
+    }
+    
+    .error-message {
+        background-color: #f8d7da;
+        color: #721c24;
+        padding: 10px 15px;
+        border-radius: 6px;
+        margin-bottom: 20px;
+        border-left: 4px solid #dc3545;
+        display: none;
+    }
+    
+    .success-message {
+        background-color: #d4edda;
+        color: #155724;
+        padding: 10px 15px;
+        border-radius: 6px;
+        margin-bottom: 20px;
+        border-left: 4px solid #28a745;
+        display: none;
+    }
+    
+    /* Ẩn thanh điều hướng trên trang đăng nhập */
+    .navbar {
+        display: none;
+    }
+    
+    @media (max-width: 480px) {
+        .login-container {
+            margin: 20px;
+            padding: 20px;
+        }
+    }
+</style>
 {% endblock %}
 
 {% block body %} 
-<h1>LOGIN PAGE</h1>
-<form method="POST" action="">
-    {{form.hidden_tag()}}
-    {{form.name}}
-    {{form.passworld}}
-    {{form.submit}}
-</form>
+<div class="login-container">
+    <div class="login-header">
+        <h1>Đăng nhập</h1>
+        <p>Vui lòng nhập thông tin tài khoản</p>
+    </div>
+    
+    <div class="error-message" id="error-message">
+        Tên đăng nhập hoặc mật khẩu không chính xác!
+    </div>
+    
+    <div class="success-message" id="success-message">
+        Đăng nhập thành công! Đang chuyển hướng...
+    </div>
+    
+    <form method="POST" action="" class="login-form" id="login-form">
+        {{form.hidden_tag()}}
+        
+        <div class="form-group">
+            <label for="name">Tên đăng nhập</label>
+            {{form.name(class="form-control", placeholder="Nhập tên đăng nhập")}}
+            <i class="fas fa-user"></i>
+        </div>
+        
+        <div class="form-group">
+            <label for="password">Mật khẩu</label>
+            {{form.password(class="form-control", placeholder="Nhập mật khẩu")}}
+            <i class="fas fa-lock"></i>
+        </div>
+        
+        {{form.submit(class="btn-login")}}
+    </form>
+    
+    <div class="form-footer">
+        <p>Bạn chưa có tài khoản? <a href="/register">Đăng ký ngay</a></p>
+        <p><a href="/forgot-password">Quên mật khẩu?</a></p>
+    </div>
+</div>
+
+<script>
+    // Xử lý form đăng nhập
+    document.getElementById('login-form').addEventListener('submit', function(e) {
+        const username = document.getElementById('name').value;
+        const password = document.getElementById('password').value;
+        
+        // Kiểm tra đơn giản trước khi gửi
+        if (!username || !password) {
+            e.preventDefault();
+            document.getElementById('error-message').style.display = 'block';
+            document.getElementById('error-message').textContent = 'Vui lòng nhập đầy đủ thông tin!';
+            return false;
+        }
+        
+        // Hiển thị thông báo đang xử lý
+        const submitBtn = document.querySelector('.btn-login');
+        const originalText = submitBtn.textContent;
+        submitBtn.textContent = 'Đang xử lý...';
+        submitBtn.disabled = true;
+        
+        // Giả lập xử lý (trong thực tế, form sẽ được gửi đến server)
+        setTimeout(() => {
+            // Reset nút nếu có lỗi
+            submitBtn.textContent = originalText;
+            submitBtn.disabled = false;
+        }, 3000);
+    });
+    
+    // Ẩn thông báo khi người dùng bắt đầu nhập lại
+    document.getElementById('name').addEventListener('input', function() {
+        document.getElementById('error-message').style.display = 'none';
+    });
+    
+    document.getElementById('password').addEventListener('input', function() {
+        document.getElementById('error-message').style.display = 'none';
+    });
+</script>
 {% endblock %}

@@ -1,0 +1,39 @@
+{% extends 'base.html' %}
+
+{% block head %} 
+
+{% endblock %}
+
+{% block body %} 
+<h1>list of lesson</h1>
+<div class = "content"> 
+    <table>
+        <tr>
+            <th>name</th>
+            <th>start</th>
+            <th>end</th>
+            <th>group</th>
+            <th>subject</th>
+            <th>teacher id</th>
+            <th>action</th>
+        </tr>
+        {% for lesson in lessons %}
+            <tr>
+                <td>{{ lesson[0] }}</td>
+                <td>{{ lesson[1] }}</td>
+                <td>{{ lesson[2] }}</td>
+                <td>{{ lesson[3] }}</td>
+                <td>{{ lesson[4] }}</td>
+                <td>{{ lesson[5] }}</td>
+                <td>
+                    <a href = "/MyLessons/rollcall/{{lesson[6]}}">
+                        <button class="button-24" role="button">view</button>
+                    </a>
+                </td>
+            </tr>
+        {% endfor %}
+    </table>
+    <br>
+</div>
+<br>
+{% endblock %}
